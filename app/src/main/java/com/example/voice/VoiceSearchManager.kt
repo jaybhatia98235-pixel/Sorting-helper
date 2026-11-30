@@ -9,13 +9,7 @@ import android.speech.SpeechRecognizer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
-
-enum class VoiceLanguageOption(val label: String, val languageTag: String?) {
-    AUTO("Auto (English / Hindi)", null),
-    ENGLISH_INDIA("English (India)", "en-IN"),
-    HINDI_INDIA("हिन्दी (Hindi)", "hi-IN")
-}
+private const val VOICE_LOCALE_EN_IN = "en-IN"
 
 sealed interface VoiceSearchState {
     data object Idle : VoiceSearchState
@@ -27,29 +21,18 @@ class VoiceSearchManager(private val context: Context) {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var retriedWithoutOfflinePreference = false
-    private var activeLanguage: VoiceLanguageOption = VoiceLanguageOption.AUTO
     private var onFinalResultCallback: ((String) -> Unit)? = null
 
     private val _state = MutableStateFlow<VoiceSearchState>(VoiceSearchState.Idle)
     val state: StateFlow<VoiceSearchState> = _state.asStateFlow()
-
-    private val _selectedLanguage = MutableStateFlow(VoiceLanguageOption.AUTO)
-    val selectedLanguage: StateFlow<VoiceLanguageOption> = _selectedLanguage.asStateFlow()
-
-    fun setLanguage(option: VoiceLanguageOption) {
-        _selectedLanguage.value = option
-        activeLanguage = option
-    }
 
     fun isRecognitionAvailable(): Boolean {
         return SpeechRecognizer.isRecognitionAvailable(context)
     }
 
     fun startListening(
-        languageOption: VoiceLanguageOption = _selectedLanguage.value,
         onRecognizedText: (String) -> Unit
     ) {
-        activeLanguage = languageOption
         onFinalResultCallback = onRecognizedText
         retriedWithoutOfflinePreference = false
 
@@ -106,15 +89,21 @@ class VoiceSearchManager(private val context: Context) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                             "Microphone permission is required for voice search."
                         SpeechRecognizer.ERROR_NO_MATCH ->
-                            "Didn't catch that. Tap retry and speak clearly (e.g., Indore, 452001, or इंदौर)."
+                            "Didn't catch that. Tap retry and speak clearly (e.g., Indore or 452001)."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                             "No speech detected. Tap retry to speak again."
                         SpeechRecognizer.ERROR_AUDIO ->
                             "Microphone audio error. Please check if another app is using the mic."
                         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                            "Offline voice pack isn't installed for this language and no network is available. Typed search remains ready."
+                            "Network unavailable for English (India) voice recognition. Check your connection or type in the search bar."
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                            "English (India) speech recognition isn't available on this device right now. Please retry or type in the search bar."
+                        SpeechRecognizer.ERROR_SERVER ->
+                            "Speech recognition service is temporarily unavailable. Please retry or type in the search bar."
                         SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                             "Voice recognizer is busy. Please try again in a moment."
+                        SpeechRecognizer.ERROR_CLIENT ->
+                            "Voice recognition was interrupted. Tap retry or type in the search bar."
                         else ->
                             "Voice recognition failed. Please retry or type in the search bar."
                     }
@@ -153,9 +142,8 @@ class VoiceSearchManager(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-
-                val langTag = activeLanguage.languageTag ?: Locale.getDefault().toLanguageTag()
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, langTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, VOICE_LOCALE_EN_IN)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, VOICE_LOCALE_EN_IN)
 
                 if (preferOffline) {
                     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)

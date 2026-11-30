@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -46,17 +47,34 @@ fun SortingHelperNavHost(
                 onStartVoiceSearch = searchViewModel::startVoiceRecognition,
                 onStopVoiceSearch = searchViewModel::stopVoiceRecognition,
                 onDismissVoiceOverlay = searchViewModel::dismissVoiceOverlay,
-                onSelectVoiceLanguage = searchViewModel::setVoiceLanguage,
                 onMicPermissionDenied = searchViewModel::onMicPermissionDenied,
                 onDismissMicMessage = searchViewModel::dismissMicPermissionMessage,
-                onOpenSearchScreen = { navController.navigate(Route.Search(startVoice = false)) },
+                onOpenSearchScreen = {
+                    navController.navigate(Route.Search(startVoice = false)) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenImportScreen = {
                     importViewModel.resetToIdle()
-                    navController.navigate(Route.Import)
+                    navController.navigate(Route.Import) {
+                        launchSingleTop = true
+                    }
                 },
-                onOpenManageDataScreen = { navController.navigate(Route.DataManagement) },
-                onOpenBackupRestoreScreen = { navController.navigate(Route.BackupRestore) },
-                onAddRecordManually = { navController.navigate(Route.EditRecord(recordId = -1L)) }
+                onOpenManageDataScreen = {
+                    navController.navigate(Route.DataManagement) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenBackupRestoreScreen = {
+                    navController.navigate(Route.BackupRestore) {
+                        launchSingleTop = true
+                    }
+                },
+                onAddRecordManually = {
+                    navController.navigate(Route.EditRecord(recordId = -1L)) {
+                        launchSingleTop = true
+                    }
+                }
             )
         }
 
@@ -72,10 +90,15 @@ fun SortingHelperNavHost(
                 onStartVoiceSearch = searchViewModel::startVoiceRecognition,
                 onStopVoiceSearch = searchViewModel::stopVoiceRecognition,
                 onDismissVoiceOverlay = searchViewModel::dismissVoiceOverlay,
-                onSelectVoiceLanguage = searchViewModel::setVoiceLanguage,
                 onMicPermissionDenied = searchViewModel::onMicPermissionDenied,
                 onDismissMicMessage = searchViewModel::dismissMicPermissionMessage,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = {
+                    searchViewModel.dismissVoiceOverlay()
+                    searchViewModel.clearQuery()
+                    if (navController.currentDestination?.hasRoute<Route.Search>() == true) {
+                        navController.popBackStack(Route.Home, inclusive = false)
+                    }
+                }
             )
         }
 

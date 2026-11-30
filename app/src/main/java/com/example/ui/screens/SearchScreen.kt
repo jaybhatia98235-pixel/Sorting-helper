@@ -1,21 +1,26 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,10 +43,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,10 +65,9 @@ import com.example.ui.components.rememberVoicePermissionLauncher
 import com.example.ui.theme.IndiaPostRed
 import com.example.ui.theme.PaperWhite
 import com.example.ui.viewmodel.SearchUiState
-import com.example.voice.VoiceLanguageOption
 import com.example.voice.VoiceSearchState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     searchUiState: SearchUiState,
@@ -67,12 +78,37 @@ fun SearchScreen(
     onStartVoiceSearch: () -> Unit,
     onStopVoiceSearch: () -> Unit,
     onDismissVoiceOverlay: () -> Unit,
-    onSelectVoiceLanguage: (VoiceLanguageOption) -> Unit,
     onMicPermissionDenied: (Boolean) -> Unit,
     onDismissMicMessage: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val isImeVisible = WindowInsets.isImeVisible
+    var hasNavigatedBack by remember { mutableStateOf(false) }
+
+    val navigateBackSafely = remember(onNavigateBack, keyboardController, focusManager) {
+        {
+            if (!hasNavigatedBack) {
+                hasNavigatedBack = true
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                onNavigateBack()
+            }
+        }
+    }
+
+    // First Back press dismisses keyboard if visible; next Back press returns to Home Screen without duplicate exits.
+    BackHandler(enabled = !hasNavigatedBack) {
+        if (isImeVisible) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        } else {
+            navigateBackSafely()
+        }
+    }
+
     val requestMicAndListen = rememberVoicePermissionLauncher(
         onPermissionGranted = onStartVoiceSearch,
         onPermissionDenied = onMicPermissionDenied
@@ -91,8 +127,6 @@ fun SearchScreen(
 
     VoiceSearchDialog(
         voiceState = searchUiState.voiceState,
-        selectedLanguage = searchUiState.voiceLanguage,
-        onSelectLanguage = onSelectVoiceLanguage,
         onStopListening = onStopVoiceSearch,
         onRetry = requestMicAndListen,
         onDismiss = onDismissVoiceOverlay
@@ -117,7 +151,10 @@ fun SearchScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(
+                        onClick = navigateBackSafely,
+                        modifier = Modifier.testTag("search_back_button")
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
@@ -130,6 +167,58 @@ fun SearchScreen(
                     titleContentColor = PaperWhite
                 )
             )
+        },
+        bottomBar = {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("bottom_search_bar_container"),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+                shadowElevation = 8.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                            )
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        UniversalSearchBar(
+                            query = searchUiState.query,
+                            onQueryChange = onQueryChange,
+                            onSearchSubmit = onSearchSubmit,
+                            onClear = onClearQuery,
+                            onVoiceClick = requestMicAndListen,
+                            focusRequester = focusRequester,
+                            isListening = searchUiState.voiceState is VoiceSearchState.Listening,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = "Searches Village Name, Delivery Post Office, Account Office & PIN Code",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -138,34 +227,6 @@ fun SearchScreen(
                 .padding(innerPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                UniversalSearchBar(
-                    query = searchUiState.query,
-                    onQueryChange = onQueryChange,
-                    onSearchSubmit = onSearchSubmit,
-                    onClear = onClearQuery,
-                    onVoiceClick = requestMicAndListen,
-                    focusRequester = focusRequester,
-                    isListening = searchUiState.voiceState is VoiceSearchState.Listening,
-                    modifier = Modifier.widthIn(max = 680.dp)
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = "Searches Village Name, Delivery Post Office, Account Office & PIN Code",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.widthIn(max = 680.dp)
-                )
-            }
-
             if (searchUiState.micPermissionMessage != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -180,7 +241,11 @@ fun SearchScreen(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        Icon(
+                            Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = searchUiState.micPermissionMessage,
@@ -306,8 +371,9 @@ fun SearchScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .widthIn(max = 680.dp)
-                                .fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = 24.dp)
+                                .fillMaxWidth()
+                                .testTag("search_results_list"),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)
                         ) {
                             items(
                                 items = summary.results,
@@ -325,3 +391,4 @@ fun SearchScreen(
         }
     }
 }
+

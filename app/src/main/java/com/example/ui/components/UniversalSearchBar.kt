@@ -7,8 +7,12 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,9 +36,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -136,9 +142,17 @@ fun UniversalSearchBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.search_placeholder),
+                        text = if (isListening) {
+                            "Listening… Speak in English (India)"
+                        } else {
+                            stringResource(R.string.search_placeholder)
+                        },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isListening) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -183,11 +197,28 @@ fun UniversalSearchBar(
                 }
             }
 
+            val micScale = if (isListening) {
+                val transition = rememberInfiniteTransition(label = "bar_mic_pulse")
+                val animatedScale by transition.animateFloat(
+                    initialValue = 1.0f,
+                    targetValue = 1.12f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(600),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "bar_mic_scale"
+                )
+                animatedScale
+            } else {
+                1.0f
+            }
+
             Surface(
                 shape = CircleShape,
                 color = if (isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
                 modifier = Modifier
                     .padding(start = 2.dp)
+                    .scale(micScale)
                     .minimumInteractiveComponentSize()
             ) {
                 IconButton(

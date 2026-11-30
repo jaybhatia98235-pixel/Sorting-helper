@@ -8,8 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +24,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,15 +38,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.example.voice.VoiceLanguageOption
 import com.example.voice.VoiceSearchState
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VoiceSearchDialog(
     voiceState: VoiceSearchState,
-    selectedLanguage: VoiceLanguageOption,
-    onSelectLanguage: (VoiceLanguageOption) -> Unit,
     onStopListening: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
@@ -78,38 +70,11 @@ fun VoiceSearchDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Speak a village, post office, PIN code, or Hindi query (e.g., \"Indore\", \"452001\", \"इंदौर\")",
+                    text = "Speak a village, post office, account office, or PIN code (e.g., \"Indore\" or \"452001\")",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Language selector chips (Auto / English / Hindi)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    VoiceLanguageOption.entries.forEach { option ->
-                        val selected = option == selectedLanguage
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onSelectLanguage(option)
-                                if (voiceState is VoiceSearchState.Listening || voiceState is VoiceSearchState.Error) {
-                                    onRetry()
-                                }
-                            },
-                            label = { Text(option.label, style = MaterialTheme.typography.labelMedium) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondary
-                            )
-                        )
-                    }
-                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 

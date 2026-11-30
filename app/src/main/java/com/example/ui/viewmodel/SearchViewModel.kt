@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.repository.PostalRepository
 import com.example.domain.model.SearchQuerySummary
-import com.example.voice.VoiceLanguageOption
 import com.example.voice.VoiceSearchManager
 import com.example.voice.VoiceSearchState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,7 +11,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,7 +24,6 @@ data class SearchUiState(
     val totalRecordsInDb: Int = 0,
     val summary: SearchQuerySummary? = null,
     val voiceState: VoiceSearchState = VoiceSearchState.Idle,
-    val voiceLanguage: VoiceLanguageOption = VoiceLanguageOption.AUTO,
     val micPermissionMessage: String? = null
 )
 
@@ -62,12 +59,10 @@ class SearchViewModel(
     val uiState: StateFlow<SearchUiState> = combine(
         searchCoreFlow,
         voiceSearchManager.state,
-        voiceSearchManager.selectedLanguage,
         _micPermissionMessage
-    ) { core, voiceState, voiceLang, micMsg ->
+    ) { core, voiceState, micMsg ->
         core.copy(
             voiceState = voiceState,
-            voiceLanguage = voiceLang,
             micPermissionMessage = micMsg
         )
     }.stateIn(
@@ -137,14 +132,10 @@ class SearchViewModel(
         }
     }
 
-    fun setVoiceLanguage(option: VoiceLanguageOption) {
-        voiceSearchManager.setLanguage(option)
-    }
-
     fun startVoiceRecognition() {
         _micPermissionMessage.value = null
         voiceSearchManager.startListening { recognizedText ->
-            // Put recognized text directly into the Universal Search Bar and run same search engine
+            // Populate the Universal Search Bar with recognized text so users can review/edit and search via the existing engine
             runImmediateSearch(recognizedText)
         }
     }
@@ -159,7 +150,7 @@ class SearchViewModel(
 
     fun onMicPermissionDenied(permanentlyDenied: Boolean) {
         _micPermissionMessage.value = if (permanentlyDenied) {
-            "Microphone permission is disabled in system settings. Enable it to use Voice Search, or continue typing above."
+            "Microphone permission is disabled in system settings. Enable it to use Voice Search, or type in the search bar."
         } else {
             "Microphone permission is needed to use Voice Search. You can still type your query in the search bar."
         }

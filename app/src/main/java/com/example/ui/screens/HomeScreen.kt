@@ -1,11 +1,13 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -53,6 +56,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -68,9 +73,9 @@ import com.example.ui.theme.IndiaPostRed
 import com.example.ui.theme.IndiaPostRedDeep
 import com.example.ui.theme.IndiaPostYellow
 import com.example.ui.viewmodel.SearchUiState
-import com.example.voice.VoiceLanguageOption
 import com.example.voice.VoiceSearchState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     searchUiState: SearchUiState,
@@ -79,7 +84,6 @@ fun HomeScreen(
     onStartVoiceSearch: () -> Unit,
     onStopVoiceSearch: () -> Unit,
     onDismissVoiceOverlay: () -> Unit,
-    onSelectVoiceLanguage: (VoiceLanguageOption) -> Unit,
     onMicPermissionDenied: (Boolean) -> Unit,
     onDismissMicMessage: () -> Unit,
     onOpenSearchScreen: () -> Unit,
@@ -88,6 +92,21 @@ fun HomeScreen(
     onOpenBackupRestoreScreen: () -> Unit,
     onAddRecordManually: () -> Unit
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val isImeVisible = WindowInsets.isImeVisible
+
+    // On Home, Back first dismisses keyboard; if inline search results are showing, Back clears search back to Home dashboard; otherwise system exits.
+    BackHandler(enabled = isImeVisible || searchUiState.query.isNotBlank()) {
+        if (isImeVisible) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        } else if (searchUiState.query.isNotBlank()) {
+            focusManager.clearFocus()
+            onClearQuery()
+        }
+    }
+
     val requestMicAndListen = rememberVoicePermissionLauncher(
         onPermissionGranted = onStartVoiceSearch,
         onPermissionDenied = onMicPermissionDenied
@@ -95,8 +114,6 @@ fun HomeScreen(
 
     VoiceSearchDialog(
         voiceState = searchUiState.voiceState,
-        selectedLanguage = searchUiState.voiceLanguage,
-        onSelectLanguage = onSelectVoiceLanguage,
         onStopListening = onStopVoiceSearch,
         onRetry = requestMicAndListen,
         onDismiss = onDismissVoiceOverlay
