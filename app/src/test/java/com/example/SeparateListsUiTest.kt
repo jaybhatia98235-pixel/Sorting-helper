@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import com.example.domain.model.MatchTier
 import com.example.domain.model.PostalRecord
 import com.example.domain.model.SearchQuerySummary
@@ -37,14 +39,16 @@ class SeparateListsUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun homeScreen_showsSeparateListsButton_andAppInfoDialogShowsOnlyRequiredDeveloperDetails() {
-        var separateListsClicked = false
+    fun homeScreen_hidesSeparateListsAndEmptyPrompt_showsUploadedListTilesAndElevatedSearchBar() {
+        var clickedList: SortingList? = null
+        val ratlam = SortingList(id = 1L, name = "Ratlam Sorting List", recordCount = 120)
+        val indore = SortingList(id = 2L, name = "Indore Sorting List", recordCount = 85)
 
         composeRule.setContent {
             SortingHelperTheme {
                 HomeScreen(
-                    searchUiState = SearchUiState(totalRecordsInDb = 42),
-                    separateListsCount = 2,
+                    searchUiState = SearchUiState(totalRecordsInDb = 0),
+                    sortingLists = listOf(ratlam, indore),
                     onQueryChange = {},
                     onClearQuery = {},
                     onStartVoiceSearch = {},
@@ -53,31 +57,36 @@ class SeparateListsUiTest {
                     onMicPermissionDenied = {},
                     onDismissMicMessage = {},
                     onOpenSearchScreen = {},
-                    onOpenSeparateListsScreen = { separateListsClicked = true },
+                    onOpenSortingListSearch = { clickedList = it },
                     onOpenImportScreen = {},
                     onOpenManageDataScreen = {},
-                    onOpenBackupRestoreScreen = {},
-                    onAddRecordManually = {}
+                    onOpenBackupRestoreScreen = {}
                 )
             }
         }
 
         composeRule.waitForIdle()
 
-        // Verify Separate Lists button sits directly above the search bar without scrolling
-        val separateListsNode = composeRule.onNodeWithTag("home_action_separate_lists")
-        val searchInputNode = composeRule.onNodeWithTag("universal_search_input")
-        separateListsNode.assertIsDisplayed()
-        searchInputNode.assertIsDisplayed()
-        val separateListsBounds = separateListsNode.getBoundsInRoot()
-        val searchInputBounds = searchInputNode.getBoundsInRoot()
+        // Separate Lists button and "No Postal Records Loaded Yet" card must be removed
+        assertEquals(0, composeRule.onAllNodesWithTag("home_action_separate_lists").fetchSemanticsNodes().size)
+        assertEquals(0, composeRule.onAllNodesWithText("No Postal Records Loaded Yet").fetchSemanticsNodes().size)
+
+        // Search bar sits slightly elevated above bottom edge for convenient tapping
+        val bottomContainerBounds = composeRule.onNodeWithTag("home_bottom_search_bar_container").getBoundsInRoot()
+        val searchInputBounds = composeRule.onNodeWithTag("universal_search_input").getBoundsInRoot()
+        val bottomClearance = bottomContainerBounds.bottom - searchInputBounds.bottom
         assertTrue(
-            "Expected Separate Lists (${separateListsBounds.bottom}) to sit above search bar (${searchInputBounds.top})",
-            separateListsBounds.bottom <= searchInputBounds.top
+            "Expected bottom clearance ($bottomClearance) >= 24.dp for convenient tapping",
+            bottomClearance >= 24.dp
         )
-        composeRule.onNodeWithText("Separate Lists").assertIsDisplayed()
-        separateListsNode.performClick()
-        assertTrue(separateListsClicked)
+
+        // Uploaded sorting list buttons appear with file/list name and open list search on click
+        composeRule.onNodeWithTag("home_list_tile_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Ratlam Sorting List").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_list_tile_2").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Indore Sorting List").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_list_tile_1").performClick()
+        assertEquals(ratlam, clickedList)
 
         // Verify small App Info button opens dialog with exact developer credit
         composeRule.onNodeWithTag("home_app_info_button").assertIsDisplayed().performClick()
@@ -92,7 +101,6 @@ class SeparateListsUiTest {
         composeRule.onNodeWithTag("close_app_info_button").performClick()
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodesWithTag("app_info_dialog").fetchSemanticsNodes().size)
-        composeRule.onNodeWithTag("home_action_separate_lists").assertIsDisplayed()
     }
 
     @Test

@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Sorting Helper</string>
     <string name="app_subtitle">Postal Village &amp; Sorting Information</string>
-    <string name="search_placeholder">Search village, post office, account office or PIN code</string>
+    <string name="search_placeholder">Search village name…</string>
     <string name="cd_search_icon">Search</string>
     <string name="cd_voice_search">Voice search</string>
     <string name="cd_clear_search">Clear search</string>

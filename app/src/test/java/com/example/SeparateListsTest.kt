@@ -118,7 +118,10 @@ class SeparateListsTest {
         assertEquals(indoreId, indoreResults[0].record.listId)
         assertEquals(0, repository.search("Jaora", listId = indoreId).results.size)
 
-        // District remains display-only and NOT searchable inside separate lists
+        // Only Village Name is searchable; Delivery PO, Account Office, PIN Code, and District remain display-only
+        assertEquals(0, repository.search("Tal SO", listId = ratlamId).results.size)
+        assertEquals(0, repository.search("Ratlam HO", listId = ratlamId).results.size)
+        assertEquals(0, repository.search("457114", listId = ratlamId).results.size)
         assertEquals(0, repository.search("RatlamDistrictToken", listId = ratlamId).results.size)
         assertEquals(0, repository.search("IndoreDistrictToken", listId = indoreId).results.size)
 

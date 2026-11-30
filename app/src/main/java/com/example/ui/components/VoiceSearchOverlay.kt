@@ -70,7 +70,7 @@ fun VoiceSearchDialog(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Speak a village, post office, account office, or PIN code (e.g., \"Indore\" or \"452001\")",
+                    text = "Speak a village name (e.g., \"Indore\" or \"Alot\")",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

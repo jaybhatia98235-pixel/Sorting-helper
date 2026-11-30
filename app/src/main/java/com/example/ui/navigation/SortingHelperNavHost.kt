@@ -50,7 +50,7 @@ fun SortingHelperNavHost(
             val separateListsState by separateListsViewModel.uiState.collectAsStateWithLifecycle()
             HomeScreen(
                 searchUiState = searchState,
-                separateListsCount = separateListsState.lists.size,
+                sortingLists = separateListsState.lists,
                 onQueryChange = searchViewModel::onQueryChanged,
                 onClearQuery = searchViewModel::clearQuery,
                 onStartVoiceSearch = searchViewModel::startVoiceRecognition,
@@ -63,8 +63,9 @@ fun SortingHelperNavHost(
                         launchSingleTop = true
                     }
                 },
-                onOpenSeparateListsScreen = {
-                    navController.navigate(Route.SeparateLists) {
+                onOpenSortingListSearch = { list ->
+                    listSearchViewModel.clearQuery()
+                    navController.navigate(Route.ListSearch(listId = list.id)) {
                         launchSingleTop = true
                     }
                 },
@@ -82,11 +83,6 @@ fun SortingHelperNavHost(
                 },
                 onOpenBackupRestoreScreen = {
                     navController.navigate(Route.BackupRestore) {
-                        launchSingleTop = true
-                    }
-                },
-                onAddRecordManually = {
-                    navController.navigate(Route.EditRecord(recordId = -1L)) {
                         launchSingleTop = true
                     }
                 }
@@ -171,6 +167,25 @@ fun SortingHelperNavHost(
                 onDismissVoiceOverlay = listSearchViewModel::dismissVoiceOverlay,
                 onMicPermissionDenied = listSearchViewModel::onMicPermissionDenied,
                 onDismissMicMessage = listSearchViewModel::dismissMicPermissionMessage,
+                onRenameList = { newName ->
+                    separateListsViewModel.renameList(args.listId, newName)
+                },
+                onUpdateListData = {
+                    importViewModel.resetToIdle()
+                    importViewModel.setPreselectedTargetListId(args.listId)
+                    navController.navigate(Route.Import(targetListId = args.listId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onDeleteList = {
+                    val name = listInfo?.name ?: "Sorting List"
+                    separateListsViewModel.deleteList(args.listId, name)
+                    listSearchViewModel.dismissVoiceOverlay()
+                    listSearchViewModel.clearQuery()
+                    if (navController.currentDestination?.hasRoute<Route.ListSearch>() == true) {
+                        navController.popBackStack()
+                    }
+                },
                 onNavigateBack = {
                     listSearchViewModel.dismissVoiceOverlay()
                     listSearchViewModel.clearQuery()

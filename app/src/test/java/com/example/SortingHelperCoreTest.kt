@@ -44,13 +44,13 @@ class SortingHelperCoreTest {
     }
 
     @Test
-    fun `universal search ranks exact before partial before fuzzy and never searches district`() = runBlocking {
+    fun `universal search ranks exact before partial before fuzzy on village name only`() = runBlocking {
         repository.replaceWithRecords(
             listOf(
                 PostalRecord(
                     villageName = "Indore",
-                    deliveryPostOffice = "Indore GPO",
-                    accountOffice = "Indore HO",
+                    deliveryPostOffice = "UniqueDeliveryPoToken",
+                    accountOffice = "UniqueAccountOfficeToken",
                     district = "MalwaRegionX",
                     pinCode = "452001"
                 ),
@@ -86,9 +86,11 @@ class SortingHelperCoreTest {
         val voiceResults = repository.search("Indore Post Office").results
         assertTrue(voiceResults.any { it.record.villageName == "Indore" })
 
-        // District must NEVER be searchable
-        val districtResults = repository.search("SpecialDistrictOnly").results
-        assertEquals(0, districtResults.size)
+        // Delivery PO, Account Office, PIN Code, and District must NEVER be searchable
+        assertEquals(0, repository.search("UniqueDeliveryPoToken").results.size)
+        assertEquals(0, repository.search("UniqueAccountOfficeToken").results.size)
+        assertEquals(0, repository.search("452001").results.size)
+        assertEquals(0, repository.search("SpecialDistrictOnly").results.size)
     }
 
     @Test

@@ -47,20 +47,14 @@ interface PostalRecordDao {
     suspend fun getDedupTuplesByList(listId: Long): List<DedupKeyTuple>
 
     /**
-     * Searches ONLY Village Name, Delivery Post Office, Account Office, and PIN Code across all lists.
-     * District is explicitly excluded from searchable columns.
+     * Searches ONLY Village Name across all lists.
+     * Delivery Post Office, Account Office, PIN Code, and District are display-only.
      */
     @Query(
         """
         SELECT * FROM postal_records
         WHERE villageNorm = :exact
-           OR deliveryPoNorm = :exact
-           OR accountOfficeNorm = :exact
-           OR pinCodeNorm = :exact
            OR villageNorm LIKE :likePattern ESCAPE '\'
-           OR deliveryPoNorm LIKE :likePattern ESCAPE '\'
-           OR accountOfficeNorm LIKE :likePattern ESCAPE '\'
-           OR pinCodeNorm LIKE :likePattern ESCAPE '\'
         LIMIT :limit
         """
     )
@@ -71,8 +65,7 @@ interface PostalRecordDao {
     ): List<PostalRecordEntity>
 
     /**
-     * List-scoped exact and partial search across ONLY Village Name, Delivery Post Office,
-     * Account Office, and PIN Code within a single sorting list.
+     * List-scoped exact and partial search on ONLY Village Name within a single sorting list.
      */
     @Query(
         """
@@ -80,13 +73,7 @@ interface PostalRecordDao {
         WHERE listId = :listId
           AND (
                villageNorm = :exact
-            OR deliveryPoNorm = :exact
-            OR accountOfficeNorm = :exact
-            OR pinCodeNorm = :exact
             OR villageNorm LIKE :likePattern ESCAPE '\'
-            OR deliveryPoNorm LIKE :likePattern ESCAPE '\'
-            OR accountOfficeNorm LIKE :likePattern ESCAPE '\'
-            OR pinCodeNorm LIKE :likePattern ESCAPE '\'
           )
         LIMIT :limit
         """
@@ -99,24 +86,14 @@ interface PostalRecordDao {
     ): List<PostalRecordEntity>
 
     /**
-     * Indexed candidate retrieval for fuzzy matching across the 4 searchable fields ONLY.
-     * Uses prefix/suffix/infix SQL LIKE hints so we never load the entire DB for large datasets.
+     * Indexed candidate retrieval for fuzzy matching on Village Name ONLY.
      */
     @Query(
         """
         SELECT * FROM postal_records
         WHERE villageNorm LIKE :hintA ESCAPE '\'
-           OR deliveryPoNorm LIKE :hintA ESCAPE '\'
-           OR accountOfficeNorm LIKE :hintA ESCAPE '\'
-           OR pinCodeNorm LIKE :hintA ESCAPE '\'
            OR villageNorm LIKE :hintB ESCAPE '\'
-           OR deliveryPoNorm LIKE :hintB ESCAPE '\'
-           OR accountOfficeNorm LIKE :hintB ESCAPE '\'
-           OR pinCodeNorm LIKE :hintB ESCAPE '\'
            OR villageNorm LIKE :hintC ESCAPE '\'
-           OR deliveryPoNorm LIKE :hintC ESCAPE '\'
-           OR accountOfficeNorm LIKE :hintC ESCAPE '\'
-           OR pinCodeNorm LIKE :hintC ESCAPE '\'
         LIMIT :limit
         """
     )
@@ -128,7 +105,7 @@ interface PostalRecordDao {
     ): List<PostalRecordEntity>
 
     /**
-     * List-scoped indexed candidate retrieval for fuzzy matching within a single sorting list.
+     * List-scoped indexed candidate retrieval for fuzzy matching on Village Name ONLY.
      */
     @Query(
         """
@@ -136,17 +113,8 @@ interface PostalRecordDao {
         WHERE listId = :listId
           AND (
                villageNorm LIKE :hintA ESCAPE '\'
-            OR deliveryPoNorm LIKE :hintA ESCAPE '\'
-            OR accountOfficeNorm LIKE :hintA ESCAPE '\'
-            OR pinCodeNorm LIKE :hintA ESCAPE '\'
             OR villageNorm LIKE :hintB ESCAPE '\'
-            OR deliveryPoNorm LIKE :hintB ESCAPE '\'
-            OR accountOfficeNorm LIKE :hintB ESCAPE '\'
-            OR pinCodeNorm LIKE :hintB ESCAPE '\'
             OR villageNorm LIKE :hintC ESCAPE '\'
-            OR deliveryPoNorm LIKE :hintC ESCAPE '\'
-            OR accountOfficeNorm LIKE :hintC ESCAPE '\'
-            OR pinCodeNorm LIKE :hintC ESCAPE '\'
           )
         LIMIT :limit
         """

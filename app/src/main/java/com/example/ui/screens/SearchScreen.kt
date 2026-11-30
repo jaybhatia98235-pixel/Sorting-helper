@@ -194,7 +194,12 @@ fun SearchScreen(
                         modifier = Modifier
                             .widthIn(max = 680.dp)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 12.dp,
+                                bottom = if (isImeVisible) 10.dp else 28.dp
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         UniversalSearchBar(
@@ -211,7 +216,7 @@ fun SearchScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "Searches Village Name, Delivery Post Office, Account Office & PIN Code",
+                            text = "Searches Village Name only",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth()
@@ -300,7 +305,7 @@ fun SearchScreen(
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("452001", "Indore", "Indor").forEach { sample ->
+                            listOf("Indore", "Bhopal", "Indor").forEach { sample ->
                                 SuggestionChip(
                                     onClick = { onQueryChange(sample) },
                                     label = { Text(sample) }
@@ -358,7 +363,7 @@ fun SearchScreen(
                                     text = if (searchUiState.totalRecordsInDb == 0) {
                                         "Your database is currently empty. Import a PDF or Excel file from the Home screen."
                                     } else {
-                                        "Check spelling or search by Village Name, Delivery Post Office, Account Office, or PIN Code. (District is not searched.)"
+                                        "Check spelling or try another Village Name."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

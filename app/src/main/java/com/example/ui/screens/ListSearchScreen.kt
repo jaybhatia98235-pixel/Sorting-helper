@@ -27,17 +27,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -80,6 +91,9 @@ fun ListSearchScreen(
     onDismissVoiceOverlay: () -> Unit,
     onMicPermissionDenied: (Boolean) -> Unit,
     onDismissMicMessage: () -> Unit,
+    onRenameList: ((String) -> Unit)? = null,
+    onUpdateListData: (() -> Unit)? = null,
+    onDeleteList: (() -> Unit)? = null,
     onNavigateBack: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
@@ -87,6 +101,9 @@ fun ListSearchScreen(
     val focusManager = LocalFocusManager.current
     val isImeVisible = WindowInsets.isImeVisible
     var hasNavigatedBack by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val navigateBackSafely = remember(onNavigateBack, keyboardController, focusManager) {
         {
@@ -129,6 +146,70 @@ fun ListSearchScreen(
         onDismiss = onDismissVoiceOverlay
     )
 
+    if (showRenameDialog && onRenameList != null) {
+        var editedName by remember(listName) { mutableStateOf(listName) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Rename Sorting List") },
+            text = {
+                OutlinedTextField(
+                    value = editedName,
+                    onValueChange = { editedName = it },
+                    label = { Text("List Name") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rename_list_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRenameList(editedName)
+                        showRenameDialog = false
+                    },
+                    enabled = editedName.isNotBlank()
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showDeleteConfirm && onDeleteList != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Sorting List?") },
+            text = {
+                Text(
+                    "This will permanently delete \"$listName\" and all ${searchUiState.totalRecordsInDb} record(s) belonging to it."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteList()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("confirm_delete_list_button")
+                ) {
+                    Text("Delete List")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
@@ -164,7 +245,64 @@ fun ListSearchScreen(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = IndiaPostRed,
                     titleContentColor = PaperWhite
-                )
+                ),
+                actions = {
+                    if (onRenameList != null || onUpdateListData != null || onDeleteList != null) {
+                        Box {
+                            IconButton(
+                                onClick = { showMenu = true },
+                                modifier = Modifier.testTag("list_search_options_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = "List options",
+                                    tint = PaperWhite
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showMenu,
+                                onDismissRequest = { showMenu = false }
+                            ) {
+                                if (onRenameList != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Rename List") },
+                                        leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                        onClick = {
+                                            showMenu = false
+                                            showRenameDialog = true
+                                        }
+                                    )
+                                }
+                                if (onUpdateListData != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Update / Replace File") },
+                                        leadingIcon = { Icon(Icons.Filled.UploadFile, contentDescription = null) },
+                                        onClick = {
+                                            showMenu = false
+                                            onUpdateListData()
+                                        }
+                                    )
+                                }
+                                if (onDeleteList != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Delete List", color = MaterialTheme.colorScheme.error) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Filled.Delete,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            showDeleteConfirm = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             )
         },
         bottomBar = {
@@ -193,7 +331,12 @@ fun ListSearchScreen(
                         modifier = Modifier
                             .widthIn(max = 680.dp)
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 12.dp,
+                                bottom = if (isImeVisible) 10.dp else 28.dp
+                            ),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         UniversalSearchBar(
@@ -210,7 +353,7 @@ fun ListSearchScreen(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "Searching only inside \"$listName\" (Village, Delivery PO, Account Office & PIN)",
+                            text = "Searching Village Name inside \"$listName\"",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -347,7 +490,7 @@ fun ListSearchScreen(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Check spelling or search by Village Name, Delivery Post Office, Account Office, or PIN Code. (District is not searched.)",
+                                    text = "Check spelling or try another Village Name.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center

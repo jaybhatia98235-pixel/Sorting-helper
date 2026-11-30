@@ -12,11 +12,9 @@ import kotlinx.coroutines.withContext
 /**
  * Universal Search Engine across ONLY:
  * 1. Village Name
- * 2. Delivery Post Office
- * 3. Account Office
- * 4. PIN Code
  *
- * District is NEVER searched, only preserved in returned records.
+ * Delivery Post Office, Account Office, PIN Code, and District are NEVER searched,
+ * only preserved and displayed in returned records.
  */
 class UniversalSearchEngine(
     private val dao: PostalRecordDao
@@ -135,10 +133,7 @@ class UniversalSearchEngine(
         tokens: List<String>
     ): SearchResultItem? {
         val fields = listOf(
-            SearchableField.VILLAGE to entity.villageNorm,
-            SearchableField.DELIVERY_PO to entity.deliveryPoNorm,
-            SearchableField.ACCOUNT_OFFICE to entity.accountOfficeNorm,
-            SearchableField.PIN_CODE to entity.pinCodeNorm
+            SearchableField.VILLAGE to entity.villageNorm
         )
 
         val queriesToCheck = if (coreQuery != primaryQuery) {

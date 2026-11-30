@@ -27,8 +27,12 @@ class ListSearchViewModel(
 ) : ViewModel() {
 
     private val _selectedListId = MutableStateFlow<Long?>(null)
-    private val _listInfo = MutableStateFlow<SortingList?>(null)
-    val listInfo: StateFlow<SortingList?> = _listInfo
+    val listInfo: StateFlow<SortingList?> = combine(
+        _selectedListId,
+        repository.sortingLists
+    ) { listId, lists ->
+        if (listId == null) null else lists.firstOrNull { it.id == listId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _query = MutableStateFlow("")
     private val _isSearching = MutableStateFlow(false)
@@ -104,9 +108,6 @@ class ListSearchViewModel(
             _summary.value = null
             _isSearching.value = false
             _micPermissionMessage.value = null
-        }
-        viewModelScope.launch {
-            _listInfo.value = repository.getSortingListById(listId)
         }
     }
 
