@@ -1,0 +1,6 @@
+{
+  "name": "Sorting Helper",
+  "description": "Offline-first postal village, post office, account office, and PIN code sorting utility with universal typed and voice search, PDF/OCR and Excel import, and JSON/CSV backup and restore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
