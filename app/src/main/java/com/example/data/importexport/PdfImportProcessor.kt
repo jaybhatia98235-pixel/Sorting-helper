@@ -20,6 +20,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.TextPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -32,6 +33,59 @@ enum class PdfOcrLanguageMode(val label: String) {
     AUTO_ENGLISH_HINDI("Auto (English + Hindi)"),
     ENGLISH_ONLY("English (Latin)"),
     HINDI_DEVANAGARI("Hindi (Devanagari)")
+}
+
+private class TableAwarePdfTextStripper : PDFTextStripper() {
+    private val lineBuilder = StringBuilder()
+    private val allLines = mutableListOf<String>()
+    private var lastEndX = -1f
+
+    init {
+        sortByPosition = true
+    }
+
+    override fun writeWordSeparator() {
+        // Column vs word spacing is computed from exact TextPosition coordinates in writeString
+    }
+
+    override fun writeLineSeparator() {
+        val line = lineBuilder.toString().trim()
+        if (line.isNotEmpty()) {
+            allLines.add(line)
+        }
+        lineBuilder.setLength(0)
+        lastEndX = -1f
+    }
+
+    override fun writeString(text: String, textPositions: MutableList<TextPosition>) {
+        if (textPositions.isEmpty()) return
+        val first = textPositions.first()
+        val last = textPositions.last()
+        if (lastEndX >= 0f) {
+            val gap = first.xDirAdj - lastEndX
+            val spaceWidth = first.widthOfSpace.takeIf { it > 0.5f } ?: 3.5f
+            when {
+                gap > spaceWidth * 2.1f -> lineBuilder.append("  |  ")
+                gap > 0.4f -> lineBuilder.append(' ')
+            }
+        }
+        lineBuilder.append(text)
+        lastEndX = last.endX
+    }
+
+    fun extractStructuredLines(document: PDDocument, pageNumber: Int): List<String> {
+        lineBuilder.setLength(0)
+        allLines.clear()
+        lastEndX = -1f
+        startPage = pageNumber
+        endPage = pageNumber
+        getText(document)
+        val remaining = lineBuilder.toString().trim()
+        if (remaining.isNotEmpty()) {
+            allLines.add(remaining)
+        }
+        return allLines.toList()
+    }
 }
 
 class PdfImportProcessor(private val context: Context) {
@@ -102,10 +156,9 @@ class PdfImportProcessor(private val context: Context) {
             var textPages = 0
             var ocrPages = 0
             val warnings = mutableListOf<String>()
+            var activeColumnMap: Map<Int, PostalTextRecordParser.TargetColumn>? = null
 
-            val stripper = PDFTextStripper().apply {
-                sortByPosition = true
-            }
+            val stripper = TableAwarePdfTextStripper()
 
             for (pageIndex in 0 until totalPages) {
                 currentCoroutineContext().ensureActive()
@@ -120,19 +173,23 @@ class PdfImportProcessor(private val context: Context) {
                     )
                 )
 
-                stripper.startPage = pageNum
-                stripper.endPage = pageNum
-                val extractedText = try {
-                    stripper.getText(pdDocument).orEmpty()
+                val extractedLines = try {
+                    stripper.extractStructuredLines(pdDocument, pageNum)
                 } catch (_: Exception) {
-                    ""
+                    emptyList()
                 }
+                val extractedText = extractedLines.joinToString("\n")
 
                 val hasUsableText = isUsableExtractedText(extractedText)
                 if (hasUsableText) {
                     textPages++
-                    val lines = extractedText.lines()
-                    val parsed = PostalTextRecordParser.parseLines(lines, fromOcr = false, idCounter = idCounter)
+                    val parsed = PostalTextRecordParser.parseLines(
+                        lines = extractedLines,
+                        fromOcr = false,
+                        idCounter = idCounter,
+                        initialColumnMap = activeColumnMap
+                    )
+                    activeColumnMap = parsed.detectedColumnMap
                     allDrafts.addAll(parsed.drafts)
                     totalSkipped += parsed.skippedLines
                 } else {
@@ -169,7 +226,13 @@ class PdfImportProcessor(private val context: Context) {
                     if (ocrLines.isEmpty()) {
                         warnings.add("Page $pageNum yielded no recognizable text during OCR.")
                     } else {
-                        val parsed = PostalTextRecordParser.parseLines(ocrLines, fromOcr = true, idCounter = idCounter)
+                        val parsed = PostalTextRecordParser.parseLines(
+                            lines = ocrLines,
+                            fromOcr = true,
+                            idCounter = idCounter,
+                            initialColumnMap = activeColumnMap
+                        )
+                        activeColumnMap = parsed.detectedColumnMap
                         allDrafts.addAll(parsed.drafts)
                         totalSkipped += parsed.skippedLines
                     }
@@ -234,7 +297,6 @@ class PdfImportProcessor(private val context: Context) {
         val page = renderer.openPage(pageIndex)
         var bitmap: Bitmap? = null
         return try {
-            // Render at high legible width (~1800px) while capping max dimension to prevent OOM
             val targetWidth = (page.width * 2).coerceIn(1200, 2200)
             val scale = targetWidth.toFloat() / page.width.coerceAtLeast(1)
             val targetHeight = (page.height * scale).toInt().coerceIn(800, 3200)
@@ -260,7 +322,6 @@ class PdfImportProcessor(private val context: Context) {
                     val latinLines = latinResult?.let { PostalTextRecordParser.reconstructLinesFromVisionText(it) } ?: emptyList()
                     val latinCharCount = latinLines.sumOf { line -> line.count { it.isLetterOrDigit() } }
 
-                    // If Latin OCR found sparse text or few records, also try Devanagari offline model
                     if (latinCharCount < 40 && devanagariRecognizer != null) {
                         val devResult = devanagariRecognizer.process(image).await()
                         val devLines = PostalTextRecordParser.reconstructLinesFromVisionText(devResult)

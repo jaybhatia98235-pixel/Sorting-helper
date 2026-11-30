@@ -1,6 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,10 +30,16 @@ import com.example.domain.model.SearchableField
 import com.example.domain.search.FuzzyMatcher
 import com.example.ui.theme.IndiaPostHighlightBg
 import com.example.ui.theme.IndiaPostRed
+import com.example.ui.theme.IndiaPostRedDeep
 import com.example.ui.theme.IndiaPostRedSoft
+import com.example.ui.theme.IndiaPostYellow
 import com.example.ui.theme.IndiaPostYellowDark
 import com.example.ui.theme.IndiaPostYellowSoft
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.OutlineWarm
+import com.example.ui.theme.PaperWhite
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusGreenSoft
 
@@ -53,86 +58,93 @@ fun PostalRecordListItem(
             .distinct()
     }
 
-    Column(
+    // Crisp pure-white result block with high-contrast dark ink
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = PaperWhite,
+        shadowElevation = 1.dp,
+        border = BorderStroke(1.dp, OutlineWarm)
     ) {
-        // Top line: Village Name + Match Tier pill + PIN Code badge
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // First line: Village Name prominently on line 1, with PIN Code badge on the right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = highlightMatches(
                         text = record.villageName.ifBlank { "—" },
                         tokens = if (SearchableField.VILLAGE in item.matchedFields) tokens else emptyList(),
                         highlightBg = IndiaPostHighlightBg,
-                        highlightFg = Color(0xFF1C1917)
+                        highlightFg = InkPrimary
                     ),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = InkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                val pinMatched = SearchableField.PIN_CODE in item.matchedFields
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (pinMatched) IndiaPostYellow else IndiaPostRedSoft
+                ) {
+                    Text(
+                        text = record.pinCode.ifBlank { "------" },
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (pinMatched) InkPrimary else IndiaPostRedDeep,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // PIN Code badge (searchable field)
-            val pinMatched = SearchableField.PIN_CODE in item.matchedFields
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (pinMatched) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primaryContainer
+            // Remaining details below the Village Name first line
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
             ) {
-                Text(
-                    text = record.pinCode.ifBlank { "------" },
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (pinMatched) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    LabeledPostalLine(
+                        label = "Delivery PO",
+                        value = record.deliveryPostOffice,
+                        tokens = if (SearchableField.DELIVERY_PO in item.matchedFields) tokens else emptyList()
+                    )
+                    LabeledPostalLine(
+                        label = "Account Office",
+                        value = record.accountOffice,
+                        tokens = if (SearchableField.ACCOUNT_OFFICE in item.matchedFields) tokens else emptyList()
+                    )
+                    // District is displayed clearly, NEVER highlighted or searched
+                    LabeledPostalLine(
+                        label = "District",
+                        value = record.district,
+                        tokens = emptyList()
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                MatchTierPill(tier = item.matchTier)
             }
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-
-        // Compact structured postal sorting details
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                LabeledPostalLine(
-                    label = "Delivery PO",
-                    value = record.deliveryPostOffice,
-                    tokens = if (SearchableField.DELIVERY_PO in item.matchedFields) tokens else emptyList()
-                )
-                LabeledPostalLine(
-                    label = "Account Office",
-                    value = record.accountOffice,
-                    tokens = if (SearchableField.ACCOUNT_OFFICE in item.matchedFields) tokens else emptyList()
-                )
-                // District is displayed clearly, NEVER highlighted or searched
-                LabeledPostalLine(
-                    label = "District",
-                    value = record.district,
-                    tokens = emptyList()
-                )
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            MatchTierPill(tier = item.matchTier)
         }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), thickness = 0.8.dp)
 }
 
 @Composable
@@ -148,17 +160,17 @@ private fun LabeledPostalLine(
         Text(
             text = "$label: ",
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = InkSecondary
         )
         Text(
             text = highlightMatches(
                 text = value.ifBlank { "—" },
                 tokens = tokens,
                 highlightBg = IndiaPostHighlightBg,
-                highlightFg = Color(0xFF1C1917)
+                highlightFg = InkPrimary
             ),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = InkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

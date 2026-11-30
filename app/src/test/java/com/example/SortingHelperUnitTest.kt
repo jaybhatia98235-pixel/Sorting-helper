@@ -69,4 +69,31 @@ class SortingHelperUnitTest {
         assertEquals("Indore", parsed.drafts[0].district)
         assertEquals("452001", parsed.drafts[0].pinCode)
     }
+
+    @Test
+    fun `parser handles Ratlam Division PDF with Name of Adjoining Village and blank district`() {
+        val lines = listOf(
+            "VILLAGE SORTING LIST OF RATLAM DIVISION",
+            "Jhabua & Alirajpur Districts - Delivery Post Offices & Adjoining Villages",
+            "Sr. No. | Delivery Post Office | Account Office | PIN Code | Name of Adjoining Village | District",
+            "1 | Agral Bo | Meghnagar SO | 457779 | Fattipura",
+            "2 | Agral Bo | Meghnagar SO | 457779 | Amlipathar | JHABUA",
+            "Ratlam Division - Postal Sorting List | Page 1 of 42",
+            "Sr. No. | Delivery Post Office | Account Office | PIN Code | Name of Adjoining Village | District",
+            "43 | Kachaldara Bo | Meghnagar SO | 457779 | Khattama | JHABUA"
+        )
+        val parsed = PostalTextRecordParser.parseLines(lines, fromOcr = false, idCounter = AtomicLong(0))
+        assertEquals(3, parsed.drafts.size)
+        assertEquals("Fattipura", parsed.drafts[0].villageName)
+        assertEquals("Agral Bo", parsed.drafts[0].deliveryPostOffice)
+        assertEquals("Meghnagar SO", parsed.drafts[0].accountOffice)
+        assertEquals("457779", parsed.drafts[0].pinCode)
+        assertEquals("", parsed.drafts[0].district)
+
+        assertEquals("Amlipathar", parsed.drafts[1].villageName)
+        assertEquals("JHABUA", parsed.drafts[1].district)
+
+        assertEquals("Khattama", parsed.drafts[2].villageName)
+        assertEquals("Kachaldara Bo", parsed.drafts[2].deliveryPostOffice)
+    }
 }
