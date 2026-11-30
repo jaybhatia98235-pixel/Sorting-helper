@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.ImportSourceType
 import com.example.domain.model.ImportedRecordDraft
+import com.example.domain.model.SortingList
 import com.example.ui.theme.IndiaPostRed
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.PaperWhite
@@ -72,20 +75,26 @@ import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusAmberSoft
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusGreenSoft
+import com.example.ui.viewmodel.ImportTargetMode
 import com.example.ui.viewmodel.ImportUiState
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ImportPreviewScreen(
     uiState: ImportUiState,
+    availableLists: List<SortingList>,
     existingDbCount: Int,
+    onSetTargetMode: (ImportTargetMode) -> Unit,
+    onNewListNameChange: (String) -> Unit,
+    onSelectExistingList: (Long) -> Unit,
     onToggleNeedsReviewFilter: () -> Unit,
     onUpdateDraft: (Long, String, String, String, String, String) -> Unit,
     onDeleteDraft: (Long) -> Unit,
+    onSaveAsNewList: () -> Unit,
     onReplaceExistingData: () -> Unit,
     onMergeWithExistingData: () -> Unit,
     onDoneToHome: () -> Unit,
-    onOpenSearch: () -> Unit,
+    onOpenSearch: (Long?) -> Unit,
     onNavigateBack: () -> Unit
 ) {
     var editingDraft by remember { mutableStateOf<ImportedRecordDraft?>(null) }
@@ -103,12 +112,15 @@ fun ImportPreviewScreen(
     }
 
     if (showReplaceConfirmDialog && uiState is ImportUiState.PreviewReady) {
+        val targetList = availableLists.firstOrNull { it.id == uiState.selectedListId }
+        val targetListName = targetList?.name ?: "Selected List"
+        val targetListCount = targetList?.recordCount ?: existingDbCount
         AlertDialog(
             onDismissRequest = { showReplaceConfirmDialog = false },
-            title = { Text("Replace Existing Data?") },
+            title = { Text("Replace List Data?") },
             text = {
                 Text(
-                    "This will permanently remove all $existingDbCount existing database record(s) and replace them with ${uiState.drafts.size} record(s) from this import."
+                    "This will replace all $targetListCount existing record(s) in \"$targetListName\" with ${uiState.drafts.size} record(s) from this import. Other sorting lists will not be affected."
                 )
             },
             confirmButton = {
@@ -119,7 +131,7 @@ fun ImportPreviewScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Replace All")
+                    Text("Replace List")
                 }
             },
             dismissButton = {
@@ -160,38 +172,60 @@ fun ImportPreviewScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = "How should these ${uiState.drafts.size} record(s) be saved?",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier
-                                .widthIn(max = 680.dp)
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { showReplaceConfirmDialog = true },
-                                enabled = !uiState.isSaving && uiState.drafts.isNotEmpty(),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("replace_existing_button")
-                            ) {
-                                Text("Replace Existing")
-                            }
+                        if (uiState.targetMode == ImportTargetMode.CREATE_NEW) {
+                            Text(
+                                text = "Save ${uiState.drafts.size} record(s) as a separate sorting list",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
                             Button(
-                                onClick = onMergeWithExistingData,
-                                enabled = !uiState.isSaving && uiState.drafts.isNotEmpty(),
+                                onClick = onSaveAsNewList,
+                                enabled = !uiState.isSaving && uiState.drafts.isNotEmpty() && uiState.newListName.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .widthIn(max = 680.dp)
+                                    .fillMaxWidth()
                                     .height(48.dp)
-                                    .testTag("merge_existing_button")
+                                    .testTag("save_new_list_button")
                             ) {
-                                Text("Merge With Existing")
+                                Text("Save as New List")
+                            }
+                        } else {
+                            val selectedName = availableLists.firstOrNull { it.id == uiState.selectedListId }?.name ?: "Selected List"
+                            Text(
+                                text = "Update \"$selectedName\" with ${uiState.drafts.size} record(s)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(max = 680.dp)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showReplaceConfirmDialog = true },
+                                    enabled = !uiState.isSaving && uiState.drafts.isNotEmpty() && uiState.selectedListId != null,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("replace_existing_button")
+                                ) {
+                                    Text("Replace List")
+                                }
+                                Button(
+                                    onClick = onMergeWithExistingData,
+                                    enabled = !uiState.isSaving && uiState.drafts.isNotEmpty() && uiState.selectedListId != null,
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("merge_existing_button")
+                                ) {
+                                    Text("Merge Into List")
+                                }
                             }
                         }
                     }
@@ -288,6 +322,74 @@ fun ImportPreviewScreen(
                         }
                     }
 
+                    // Destination Sorting List Selector
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Destination Sorting List",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FilterChip(
+                                    selected = uiState.targetMode == ImportTargetMode.CREATE_NEW,
+                                    onClick = { onSetTargetMode(ImportTargetMode.CREATE_NEW) },
+                                    label = { Text("Create New List") },
+                                    modifier = Modifier.testTag("target_mode_new_list")
+                                )
+                                FilterChip(
+                                    selected = uiState.targetMode == ImportTargetMode.EXISTING_LIST,
+                                    onClick = { onSetTargetMode(ImportTargetMode.EXISTING_LIST) },
+                                    enabled = availableLists.isNotEmpty(),
+                                    label = { Text("Add / Replace Existing List") },
+                                    modifier = Modifier.testTag("target_mode_existing_list")
+                                )
+                            }
+
+                            if (uiState.targetMode == ImportTargetMode.CREATE_NEW) {
+                                OutlinedTextField(
+                                    value = uiState.newListName,
+                                    onValueChange = onNewListNameChange,
+                                    label = { Text("New List Name (e.g. Ratlam District)") },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("new_list_name_input")
+                                )
+                            } else if (availableLists.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    availableLists.forEach { list ->
+                                        FilterChip(
+                                            selected = uiState.selectedListId == list.id,
+                                            onClick = { onSelectExistingList(list.id) },
+                                            label = { Text("${list.name} (${list.recordCount})") },
+                                            modifier = Modifier.testTag("select_existing_list_${list.id}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     if (displayedDrafts.isEmpty()) {
                         Column(
                             modifier = Modifier
@@ -363,12 +465,19 @@ fun ImportPreviewScreen(
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
-                            onClick = onOpenSearch,
+                            onClick = { onOpenSearch(uiState.savedListId) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
+                                .testTag("completed_open_search_button")
                         ) {
-                            Text("Search Records Now")
+                            Text(
+                                if (uiState.savedListName.isNotBlank()) {
+                                    "Search \"${uiState.savedListName}\""
+                                } else {
+                                    "Search Records Now"
+                                }
+                            )
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         OutlinedButton(

@@ -10,5 +10,10 @@
     <string name="action_import_file">Import PDF / Excel</string>
     <string name="action_manage_data">Manage Data</string>
     <string name="action_backup_restore">Backup &amp; Restore</string>
+    <string name="action_separate_lists">Separate Lists</string>
+    <string name="cd_app_info">App Info</string>
+    <string name="app_info_developed_by">App Developed By</string>
+    <string name="app_info_developer_name">Nitin Medla</string>
+    <string name="app_info_developer_role">SA, SRO Ratlam</string>
     <string name="empty_db_illustration_desc">Postal sorting shelf illustration</string>
 </resources>

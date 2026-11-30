@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.domain.model.PostalRecord
@@ -9,19 +10,29 @@ import com.example.domain.normalizer.PostalNormalizer
 
 @Entity(
     tableName = "postal_records",
+    foreignKeys = [
+        ForeignKey(
+            entity = SortingListEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["listId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
     indices = [
+        Index(value = ["listId"]),
         Index(value = ["villageNorm"]),
         Index(value = ["deliveryPoNorm"]),
         Index(value = ["accountOfficeNorm"]),
         Index(value = ["pinCodeNorm"]),
         Index(
-            value = ["villageNorm", "deliveryPoNorm", "accountOfficeNorm", "districtNorm", "pinCodeNorm"],
+            value = ["listId", "villageNorm", "deliveryPoNorm", "accountOfficeNorm", "districtNorm", "pinCodeNorm"],
             unique = true
         )
     ]
 )
 data class PostalRecordEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val listId: Long = 1L,
     val villageName: String,
     val deliveryPostOffice: String,
     val accountOffice: String,
@@ -36,6 +47,7 @@ data class PostalRecordEntity(
 ) {
     fun toDomain(): PostalRecord = PostalRecord(
         id = id,
+        listId = listId,
         villageName = villageName,
         deliveryPostOffice = deliveryPostOffice,
         accountOffice = accountOffice,
@@ -53,10 +65,11 @@ data class PostalRecordEntity(
     )
 
     companion object {
-        fun fromDomain(record: PostalRecord): PostalRecordEntity {
+        fun fromDomain(record: PostalRecord, listIdOverride: Long = record.listId): PostalRecordEntity {
             val clean = PostalNormalizer.normalizeRecord(record)
             return PostalRecordEntity(
                 id = clean.id,
+                listId = listIdOverride,
                 villageName = clean.villageName,
                 deliveryPostOffice = clean.deliveryPostOffice,
                 accountOffice = clean.accountOffice,

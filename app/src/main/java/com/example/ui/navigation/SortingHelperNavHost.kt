@@ -1,6 +1,7 @@
 package com.example.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,11 +19,15 @@ import com.example.ui.screens.EditRecordScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImportPreviewScreen
 import com.example.ui.screens.ImportScreen
+import com.example.ui.screens.ListSearchScreen
 import com.example.ui.screens.SearchScreen
+import com.example.ui.screens.SeparateListsScreen
 import com.example.ui.viewmodel.BackupRestoreViewModel
 import com.example.ui.viewmodel.DataManagementViewModel
 import com.example.ui.viewmodel.ImportViewModel
+import com.example.ui.viewmodel.ListSearchViewModel
 import com.example.ui.viewmodel.SearchViewModel
+import com.example.ui.viewmodel.SeparateListsViewModel
 
 @Composable
 fun SortingHelperNavHost(
@@ -33,6 +38,8 @@ fun SortingHelperNavHost(
     val importViewModel: ImportViewModel = viewModel(factory = viewModelFactory)
     val dataManagementViewModel: DataManagementViewModel = viewModel(factory = viewModelFactory)
     val backupRestoreViewModel: BackupRestoreViewModel = viewModel(factory = viewModelFactory)
+    val separateListsViewModel: SeparateListsViewModel = viewModel(factory = viewModelFactory)
+    val listSearchViewModel: ListSearchViewModel = viewModel(factory = viewModelFactory)
 
     NavHost(
         navController = navController,
@@ -40,8 +47,10 @@ fun SortingHelperNavHost(
     ) {
         composable<Route.Home> {
             val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
+            val separateListsState by separateListsViewModel.uiState.collectAsStateWithLifecycle()
             HomeScreen(
                 searchUiState = searchState,
+                separateListsCount = separateListsState.lists.size,
                 onQueryChange = searchViewModel::onQueryChanged,
                 onClearQuery = searchViewModel::clearQuery,
                 onStartVoiceSearch = searchViewModel::startVoiceRecognition,
@@ -54,9 +63,15 @@ fun SortingHelperNavHost(
                         launchSingleTop = true
                     }
                 },
+                onOpenSeparateListsScreen = {
+                    navController.navigate(Route.SeparateLists) {
+                        launchSingleTop = true
+                    }
+                },
                 onOpenImportScreen = {
                     importViewModel.resetToIdle()
-                    navController.navigate(Route.Import) {
+                    importViewModel.setPreselectedTargetListId(null)
+                    navController.navigate(Route.Import(targetListId = null)) {
                         launchSingleTop = true
                     }
                 },
@@ -102,12 +117,85 @@ fun SortingHelperNavHost(
             )
         }
 
-        composable<Route.Import> {
+        composable<Route.SeparateLists> {
+            val listsState by separateListsViewModel.uiState.collectAsStateWithLifecycle()
+            SeparateListsScreen(
+                uiState = listsState,
+                onOpenListSearch = { list ->
+                    listSearchViewModel.clearQuery()
+                    navController.navigate(Route.ListSearch(listId = list.id)) {
+                        launchSingleTop = true
+                    }
+                },
+                onRenameList = separateListsViewModel::renameList,
+                onUpdateListData = { list ->
+                    importViewModel.resetToIdle()
+                    importViewModel.setPreselectedTargetListId(list.id)
+                    navController.navigate(Route.Import(targetListId = list.id)) {
+                        launchSingleTop = true
+                    }
+                },
+                onDeleteList = { list -> separateListsViewModel.deleteList(list.id, list.name) },
+                onImportNewList = {
+                    importViewModel.resetToIdle()
+                    importViewModel.setPreselectedTargetListId(null)
+                    navController.navigate(Route.Import(targetListId = null)) {
+                        launchSingleTop = true
+                    }
+                },
+                onClearStatusMessage = separateListsViewModel::clearStatusMessage,
+                onClearErrorMessage = separateListsViewModel::clearErrorMessage,
+                onNavigateBack = {
+                    if (navController.currentDestination?.hasRoute<Route.SeparateLists>() == true) {
+                        navController.popBackStack()
+                    }
+                }
+            )
+        }
+
+        composable<Route.ListSearch> { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.ListSearch>()
+            LaunchedEffect(args.listId) {
+                listSearchViewModel.selectList(args.listId)
+            }
+            val listInfo by listSearchViewModel.listInfo.collectAsStateWithLifecycle()
+            val searchState by listSearchViewModel.uiState.collectAsStateWithLifecycle()
+            ListSearchScreen(
+                listName = listInfo?.name ?: "List Search",
+                searchUiState = searchState,
+                onQueryChange = listSearchViewModel::onQueryChanged,
+                onSearchSubmit = listSearchViewModel::refreshSearch,
+                onClearQuery = listSearchViewModel::clearQuery,
+                onStartVoiceSearch = listSearchViewModel::startVoiceRecognition,
+                onStopVoiceSearch = listSearchViewModel::stopVoiceRecognition,
+                onDismissVoiceOverlay = listSearchViewModel::dismissVoiceOverlay,
+                onMicPermissionDenied = listSearchViewModel::onMicPermissionDenied,
+                onDismissMicMessage = listSearchViewModel::dismissMicPermissionMessage,
+                onNavigateBack = {
+                    listSearchViewModel.dismissVoiceOverlay()
+                    listSearchViewModel.clearQuery()
+                    if (navController.currentDestination?.hasRoute<Route.ListSearch>() == true) {
+                        navController.popBackStack()
+                    }
+                }
+            )
+        }
+
+        composable<Route.Import> { backStackEntry ->
+            val args = backStackEntry.toRoute<Route.Import>()
+            LaunchedEffect(args.targetListId) {
+                importViewModel.setPreselectedTargetListId(args.targetListId)
+            }
             val uiState by importViewModel.uiState.collectAsStateWithLifecycle()
             val ocrMode by importViewModel.ocrLanguageMode.collectAsStateWithLifecycle()
+            val availableLists by importViewModel.availableLists.collectAsStateWithLifecycle()
+            val targetListName = args.targetListId?.let { id ->
+                availableLists.firstOrNull { it.id == id }?.name
+            }
             ImportScreen(
                 uiState = uiState,
                 ocrLanguageMode = ocrMode,
+                targetListName = targetListName,
                 onSelectOcrLanguage = importViewModel::setOcrLanguageMode,
                 onFileSelected = importViewModel::processSelectedFile,
                 onCancelImport = importViewModel::cancelActiveImport,
@@ -126,23 +214,36 @@ fun SortingHelperNavHost(
 
         composable<Route.ImportPreview> {
             val uiState by importViewModel.uiState.collectAsStateWithLifecycle()
+            val availableLists by importViewModel.availableLists.collectAsStateWithLifecycle()
             val existingCount by importViewModel.existingDbCount.collectAsStateWithLifecycle()
             ImportPreviewScreen(
                 uiState = uiState,
+                availableLists = availableLists,
                 existingDbCount = existingCount,
+                onSetTargetMode = importViewModel::setTargetMode,
+                onNewListNameChange = importViewModel::setNewListName,
+                onSelectExistingList = importViewModel::selectExistingList,
                 onToggleNeedsReviewFilter = importViewModel::toggleNeedsReviewFilter,
                 onUpdateDraft = importViewModel::updateDraft,
                 onDeleteDraft = importViewModel::deleteDraft,
+                onSaveAsNewList = importViewModel::saveAsNewList,
                 onReplaceExistingData = importViewModel::replaceExistingData,
                 onMergeWithExistingData = importViewModel::mergeWithExistingData,
                 onDoneToHome = {
                     importViewModel.resetToIdle()
                     navController.popBackStack(Route.Home, inclusive = false)
                 },
-                onOpenSearch = {
+                onOpenSearch = { savedListId ->
                     importViewModel.resetToIdle()
-                    navController.navigate(Route.Search(startVoice = false)) {
-                        popUpTo(Route.Home) { inclusive = false }
+                    if (savedListId != null) {
+                        listSearchViewModel.clearQuery()
+                        navController.navigate(Route.ListSearch(listId = savedListId)) {
+                            popUpTo(Route.Home) { inclusive = false }
+                        }
+                    } else {
+                        navController.navigate(Route.Search(startVoice = false)) {
+                            popUpTo(Route.Home) { inclusive = false }
+                        }
                     }
                 },
                 onNavigateBack = {

@@ -35,7 +35,7 @@ class SortingHelperCoreTest {
             .allowMainThreadQueries()
             .build()
         val searchEngine = UniversalSearchEngine(db.postalRecordDao())
-        repository = PostalRepository(db.postalRecordDao(), searchEngine)
+        repository = PostalRepository(db.postalRecordDao(), db.sortingListDao(), searchEngine)
     }
 
     @After

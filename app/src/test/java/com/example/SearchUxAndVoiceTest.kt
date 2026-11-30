@@ -180,6 +180,13 @@ class SearchUxAndVoiceTest {
         }
 
         composeRule.waitForIdle()
+        val actionTileBounds = composeRule.onNodeWithTag("home_action_search").getBoundsInRoot()
+        val homeBottomBarBounds = composeRule.onNodeWithTag("home_bottom_search_bar_container").getBoundsInRoot()
+        assertTrue(
+            "Expected Home search bar (${homeBottomBarBounds.top}) to sit below Home actions (${actionTileBounds.bottom})",
+            actionTileBounds.bottom <= homeBottomBarBounds.top
+        )
+
         composeRule.onNodeWithTag("universal_search_input").performTextInput("452001")
         composeRule.waitForIdle()
 

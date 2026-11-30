@@ -12,7 +12,9 @@ import com.example.domain.search.UniversalSearchEngine
 import com.example.ui.viewmodel.BackupRestoreViewModel
 import com.example.ui.viewmodel.DataManagementViewModel
 import com.example.ui.viewmodel.ImportViewModel
+import com.example.ui.viewmodel.ListSearchViewModel
 import com.example.ui.viewmodel.SearchViewModel
+import com.example.ui.viewmodel.SeparateListsViewModel
 import com.example.voice.VoiceSearchManager
 
 class AppContainer(context: Context) {
@@ -27,7 +29,7 @@ class AppContainer(context: Context) {
     }
 
     val repository: PostalRepository by lazy {
-        PostalRepository(database.postalRecordDao(), searchEngine)
+        PostalRepository(database.postalRecordDao(), database.sortingListDao(), searchEngine)
     }
 
     val pdfImportProcessor: PdfImportProcessor by lazy {
@@ -51,8 +53,12 @@ class AppContainer(context: Context) {
                 return when {
                     modelClass.isAssignableFrom(SearchViewModel::class.java) ->
                         SearchViewModel(repository, createVoiceSearchManager()) as T
+                    modelClass.isAssignableFrom(ListSearchViewModel::class.java) ->
+                        ListSearchViewModel(repository, createVoiceSearchManager()) as T
+                    modelClass.isAssignableFrom(SeparateListsViewModel::class.java) ->
+                        SeparateListsViewModel(repository) as T
                     modelClass.isAssignableFrom(ImportViewModel::class.java) ->
-                        ImportViewModel(appContext, repository, pdfImportProcessor, excelImportProcessor) as T
+                        ImportViewModel(appContext, repository, pdfImportProcessor, excelProcessor = excelImportProcessor) as T
                     modelClass.isAssignableFrom(DataManagementViewModel::class.java) ->
                         DataManagementViewModel(repository) as T
                     modelClass.isAssignableFrom(BackupRestoreViewModel::class.java) ->

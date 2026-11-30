@@ -63,6 +63,7 @@ import com.example.ui.viewmodel.ImportUiState
 fun ImportScreen(
     uiState: ImportUiState,
     ocrLanguageMode: PdfOcrLanguageMode,
+    targetListName: String? = null,
     onSelectOcrLanguage: (PdfOcrLanguageMode) -> Unit,
     onFileSelected: (android.net.Uri) -> Unit,
     onCancelImport: () -> Unit,
@@ -122,6 +123,35 @@ fun ImportScreen(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (!targetListName.isNullOrBlank()) {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("updating_target_list_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Updating sorting list: $targetListName",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "After picking a PDF or Excel file, you can replace or merge into this list (or save as a new list).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                }
+
                 when (uiState) {
                     is ImportUiState.Processing -> {
                         Card(

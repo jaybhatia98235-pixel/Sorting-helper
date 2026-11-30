@@ -13,6 +13,7 @@ import com.example.domain.model.ImportExtractionResult
 import com.example.domain.model.ImportProgress
 import com.example.domain.model.ImportSourceType
 import com.example.domain.model.ImportedRecordDraft
+import com.example.domain.model.SortingList
 import com.example.domain.normalizer.PostalNormalizer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+enum class ImportTargetMode {
+    CREATE_NEW,
+    EXISTING_LIST
+}
 
 sealed interface ImportUiState {
     data object Idle : ImportUiState
@@ -38,6 +44,9 @@ sealed interface ImportUiState {
         val skippedLinesCount: Int,
         val warnings: List<String>,
         val drafts: List<ImportedRecordDraft>,
+        val targetMode: ImportTargetMode = ImportTargetMode.CREATE_NEW,
+        val newListName: String = "",
+        val selectedListId: Long? = null,
         val showOnlyNeedsReview: Boolean = false,
         val isSaving: Boolean = false,
         val errorMessage: String? = null
@@ -53,7 +62,9 @@ sealed interface ImportUiState {
 
     data class Completed(
         val title: String,
-        val message: String
+        val message: String,
+        val savedListId: Long? = null,
+        val savedListName: String = ""
     ) : ImportUiState
 }
 
@@ -70,6 +81,12 @@ class ImportViewModel(
     private val _ocrLanguageMode = MutableStateFlow(PdfOcrLanguageMode.AUTO_ENGLISH_HINDI)
     val ocrLanguageMode: StateFlow<PdfOcrLanguageMode> = _ocrLanguageMode.asStateFlow()
 
+    private val _preselectedTargetListId = MutableStateFlow<Long?>(null)
+    val preselectedTargetListId: StateFlow<Long?> = _preselectedTargetListId.asStateFlow()
+
+    val availableLists: StateFlow<List<SortingList>> = repository.sortingLists
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val existingDbCount: StateFlow<Int> = repository.recordCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
@@ -77,6 +94,10 @@ class ImportViewModel(
 
     fun setOcrLanguageMode(mode: PdfOcrLanguageMode) {
         _ocrLanguageMode.value = mode
+    }
+
+    fun setPreselectedTargetListId(listId: Long?) {
+        _preselectedTargetListId.value = listId
     }
 
     fun processSelectedFile(uri: Uri) {
@@ -119,6 +140,14 @@ class ImportViewModel(
 
             result.fold(
                 onSuccess = { extraction ->
+                    val preselectedId = _preselectedTargetListId.value
+                    val currentLists = availableLists.value
+                    val matchedPreselected = preselectedId?.let { id -> currentLists.firstOrNull { it.id == id } }
+                    val defaultMode = if (matchedPreselected != null) {
+                        ImportTargetMode.EXISTING_LIST
+                    } else {
+                        ImportTargetMode.CREATE_NEW
+                    }
                     _uiState.value = ImportUiState.PreviewReady(
                         fileName = extraction.fileName,
                         sourceType = extraction.sourceType,
@@ -126,7 +155,10 @@ class ImportViewModel(
                         ocrPagesCount = extraction.ocrPagesCount,
                         skippedLinesCount = extraction.skippedLinesCount,
                         warnings = extraction.warnings,
-                        drafts = extraction.records
+                        drafts = extraction.records,
+                        targetMode = defaultMode,
+                        newListName = suggestUniqueListName(extraction.fileName, currentLists),
+                        selectedListId = matchedPreselected?.id ?: currentLists.firstOrNull()?.id
                     )
                 },
                 onFailure = { error ->
@@ -143,6 +175,30 @@ class ImportViewModel(
         activeImportJob?.cancel()
         activeImportJob = null
         _uiState.value = ImportUiState.Idle
+    }
+
+    fun setTargetMode(mode: ImportTargetMode) {
+        val current = _uiState.value as? ImportUiState.PreviewReady ?: return
+        val fallbackSelected = current.selectedListId ?: availableLists.value.firstOrNull()?.id
+        _uiState.value = current.copy(
+            targetMode = mode,
+            selectedListId = fallbackSelected,
+            errorMessage = null
+        )
+    }
+
+    fun setNewListName(name: String) {
+        val current = _uiState.value as? ImportUiState.PreviewReady ?: return
+        _uiState.value = current.copy(newListName = name, errorMessage = null)
+    }
+
+    fun selectExistingList(listId: Long) {
+        val current = _uiState.value as? ImportUiState.PreviewReady ?: return
+        _uiState.value = current.copy(
+            targetMode = ImportTargetMode.EXISTING_LIST,
+            selectedListId = listId,
+            errorMessage = null
+        )
     }
 
     fun toggleNeedsReviewFilter() {
@@ -183,19 +239,61 @@ class ImportViewModel(
         _uiState.value = current.copy(drafts = remaining, errorMessage = null)
     }
 
+    fun saveAsNewList() {
+        val current = _uiState.value as? ImportUiState.PreviewReady ?: return
+        if (current.drafts.isEmpty()) {
+            _uiState.value = current.copy(errorMessage = "No records left in preview to save.")
+            return
+        }
+        val cleanName = PostalNormalizer.cleanDisplayText(current.newListName)
+        if (cleanName.isBlank()) {
+            _uiState.value = current.copy(errorMessage = "Please enter a name for the new sorting list.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = current.copy(isSaving = true, errorMessage = null)
+            repository.saveDraftsAsNewList(cleanName, current.drafts).fold(
+                onSuccess = { (listId, savedCount) ->
+                    _preselectedTargetListId.value = null
+                    _uiState.value = ImportUiState.Completed(
+                        title = "New Sorting List Saved",
+                        message = "Created \"$cleanName\" with $savedCount unique postal records from \"${current.fileName}\".",
+                        savedListId = listId,
+                        savedListName = cleanName
+                    )
+                },
+                onFailure = { e ->
+                    _uiState.value = current.copy(
+                        isSaving = false,
+                        errorMessage = e.localizedMessage ?: "Failed to create sorting list."
+                    )
+                }
+            )
+        }
+    }
+
     fun replaceExistingData() {
         val current = _uiState.value as? ImportUiState.PreviewReady ?: return
         if (current.drafts.isEmpty()) {
             _uiState.value = current.copy(errorMessage = "No records left in preview to save.")
             return
         }
+        val targetId = current.selectedListId
+        if (targetId == null) {
+            _uiState.value = current.copy(errorMessage = "Please select an existing list or create a new list.")
+            return
+        }
+        val targetName = availableLists.value.firstOrNull { it.id == targetId }?.name ?: "Selected List"
         viewModelScope.launch {
             _uiState.value = current.copy(isSaving = true, errorMessage = null)
             try {
-                val savedCount = repository.replaceWithDrafts(current.drafts)
+                val savedCount = repository.replaceListWithDrafts(targetId, current.drafts)
+                _preselectedTargetListId.value = null
                 _uiState.value = ImportUiState.Completed(
-                    title = "Database Replaced",
-                    message = "Saved $savedCount unique postal records from \"${current.fileName}\"."
+                    title = "List Data Replaced",
+                    message = "Replaced \"$targetName\" with $savedCount unique postal records from \"${current.fileName}\".",
+                    savedListId = targetId,
+                    savedListName = targetName
                 )
             } catch (e: Exception) {
                 _uiState.value = current.copy(
@@ -212,13 +310,22 @@ class ImportViewModel(
             _uiState.value = current.copy(errorMessage = "No records left in preview to merge.")
             return
         }
+        val targetId = current.selectedListId
+        if (targetId == null) {
+            _uiState.value = current.copy(errorMessage = "Please select an existing list or create a new list.")
+            return
+        }
+        val targetName = availableLists.value.firstOrNull { it.id == targetId }?.name ?: "Selected List"
         viewModelScope.launch {
             _uiState.value = current.copy(isSaving = true, errorMessage = null)
             try {
-                val summary = repository.mergeDrafts(current.drafts)
+                val summary = repository.mergeDraftsIntoList(targetId, current.drafts)
+                _preselectedTargetListId.value = null
                 _uiState.value = ImportUiState.Completed(
-                    title = "Records Merged",
-                    message = "Added ${summary.addedCount} new records and skipped ${summary.skippedDuplicateCount} exact duplicates. Total records: ${summary.totalInDatabase}."
+                    title = "Records Merged Into List",
+                    message = "Added ${summary.addedCount} new records to \"$targetName\" and skipped ${summary.skippedDuplicateCount} exact duplicates. Total in list: ${summary.totalInDatabase}.",
+                    savedListId = targetId,
+                    savedListName = targetName
                 )
             } catch (e: Exception) {
                 _uiState.value = current.copy(
@@ -231,6 +338,22 @@ class ImportViewModel(
 
     fun resetToIdle() {
         _uiState.value = ImportUiState.Idle
+    }
+
+    private fun suggestUniqueListName(fileName: String, existing: List<SortingList>): String {
+        val base = fileName
+            .substringBeforeLast('.')
+            .replace('_', ' ')
+            .replace('-', ' ')
+            .let { PostalNormalizer.cleanDisplayText(it) }
+            .ifBlank { "Sorting List" }
+        val existingNames = existing.map { it.name.lowercase() }.toSet()
+        if (base.lowercase() !in existingNames) return base
+        var idx = 2
+        while ("$base ($idx)".lowercase() in existingNames) {
+            idx++
+        }
+        return "$base ($idx)"
     }
 
     private fun resolveFileName(uri: Uri): String {

@@ -22,7 +22,7 @@ class UniversalSearchEngine(
     private val dao: PostalRecordDao
 ) {
 
-    suspend fun search(rawQuery: String): SearchQuerySummary = withContext(Dispatchers.Default) {
+    suspend fun search(rawQuery: String, listId: Long? = null): SearchQuerySummary = withContext(Dispatchers.Default) {
         val primaryNorm = FuzzyMatcher.normalizeQuery(rawQuery)
         if (primaryNorm.isBlank()) {
             return@withContext SearchQuerySummary(
@@ -44,11 +44,19 @@ class UniversalSearchEngine(
 
         val candidateMap = LinkedHashMap<Long, PostalRecordEntity>()
 
-        dao.searchExactAndPartial(primaryNorm, primaryLike, limit = 300).forEach {
+        suspend fun fetchExactAndPartial(exact: String, likePattern: String, limit: Int): List<PostalRecordEntity> {
+            return if (listId != null) {
+                dao.searchExactAndPartialInList(listId, exact, likePattern, limit)
+            } else {
+                dao.searchExactAndPartial(exact, likePattern, limit)
+            }
+        }
+
+        fetchExactAndPartial(primaryNorm, primaryLike, limit = 300).forEach {
             candidateMap[it.id] = it
         }
         if (coreNorm != primaryNorm && coreNorm.length >= 2) {
-            dao.searchExactAndPartial(coreNorm, coreLike, limit = 250).forEach {
+            fetchExactAndPartial(coreNorm, coreLike, limit = 250).forEach {
                 candidateMap[it.id] = it
             }
         }
@@ -58,7 +66,7 @@ class UniversalSearchEngine(
             for (token in tokens.take(3)) {
                 if (token.length >= 2) {
                     val tokenLike = "%${FuzzyMatcher.escapeLikePattern(token)}%"
-                    dao.searchExactAndPartial(token, tokenLike, limit = 150).forEach {
+                    fetchExactAndPartial(token, tokenLike, limit = 150).forEach {
                         candidateMap[it.id] = it
                     }
                 }
@@ -73,15 +81,25 @@ class UniversalSearchEngine(
             val midChunk = coreNorm.substring(midStart, (midStart + 2).coerceAtMost(coreNorm.length))
             val hintC = "%${FuzzyMatcher.escapeLikePattern(midChunk)}%"
 
-            dao.searchFuzzyCandidates(hintA, hintB, hintC, limit = 450).forEach {
+            val fuzzyRows = if (listId != null) {
+                dao.searchFuzzyCandidatesInList(listId, hintA, hintB, hintC, limit = 450)
+            } else {
+                dao.searchFuzzyCandidates(hintA, hintB, hintC, limit = 450)
+            }
+            fuzzyRows.forEach {
                 candidateMap[it.id] = it
             }
 
             // If still very few candidates on smaller/medium local DBs, inspect bounded sample
             if (candidateMap.size < 25) {
-                val totalCount = dao.getCount()
+                val totalCount = if (listId != null) dao.getCountByList(listId) else dao.getCount()
                 if (totalCount <= 2500) {
-                    dao.getBoundedSample(2500).forEach {
+                    val sampleRows = if (listId != null) {
+                        dao.getBoundedSampleInList(listId, 2500)
+                    } else {
+                        dao.getBoundedSample(2500)
+                    }
+                    sampleRows.forEach {
                         candidateMap[it.id] = it
                     }
                 }
