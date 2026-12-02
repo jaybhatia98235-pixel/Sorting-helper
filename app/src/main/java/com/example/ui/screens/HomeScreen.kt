@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,13 +36,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +57,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,12 +65,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,9 +84,8 @@ import com.example.ui.components.PostalRecordListItem
 import com.example.ui.components.UniversalSearchBar
 import com.example.ui.components.VoiceSearchDialog
 import com.example.ui.components.rememberVoicePermissionLauncher
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.IndiaPostRedDeep
 import com.example.ui.theme.IndiaPostYellow
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.SearchUiState
 import com.example.voice.VoiceSearchState
 
@@ -85,6 +94,8 @@ import com.example.voice.VoiceSearchState
 fun HomeScreen(
     searchUiState: SearchUiState,
     sortingLists: List<SortingList> = emptyList(),
+    isDarkMode: Boolean = false,
+    onToggleTheme: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
     onStartVoiceSearch: () -> Unit,
@@ -102,6 +113,7 @@ fun HomeScreen(
     val focusManager = LocalFocusManager.current
     val isImeVisible = WindowInsets.isImeVisible
     var showAppInfoDialog by remember { mutableStateOf(false) }
+    val themeColors = SortingHelperThemeTokens.colors
 
     // On Home, Back first dismisses keyboard; if inline search results are showing, Back clears search back to Home dashboard; otherwise system exits.
     BackHandler(enabled = isImeVisible || searchUiState.query.isNotBlank()) {
@@ -129,11 +141,13 @@ fun HomeScreen(
     if (showAppInfoDialog) {
         AlertDialog(
             onDismissRequest = { showAppInfoDialog = false },
+            containerColor = themeColors.cardBackground,
             modifier = Modifier.testTag("app_info_dialog"),
             title = {
                 Text(
                     text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
@@ -158,6 +172,13 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(
                     onClick = { showAppInfoDialog = false },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = if (themeColors.isDark) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    ),
                     modifier = Modifier.testTag("close_app_info_button")
                 ) {
                     Text("Close")
@@ -167,16 +188,16 @@ fun HomeScreen(
     }
 
     Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("home_bottom_search_bar_container"),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp
+                color = themeColors.bottomBarBackground,
+                tonalElevation = 0.dp,
+                shadowElevation = themeColors.barElevation
             ) {
                 Column(
                     modifier = Modifier
@@ -189,7 +210,7 @@ fun HomeScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        color = themeColors.border
                     )
                     Column(
                         modifier = Modifier
@@ -223,13 +244,19 @@ fun HomeScreen(
                 .padding(innerPadding),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // India Post Red Header Band
+            // Header Band extends cleanly behind the status bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .testTag("home_header_band")
                     .background(
                         brush = Brush.verticalGradient(
-                            colors = listOf(IndiaPostRedDeep, IndiaPostRed)
+                            colors = listOf(themeColors.headerTopColor, themeColors.headerBottomColor)
+                        )
+                    )
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                         )
                     )
                     .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -249,19 +276,20 @@ fun HomeScreen(
                             Text(
                                 text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                color = themeColors.headerContentColor
                             )
                             Text(
                                 text = stringResource(R.string.app_subtitle),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.90f)
+                                color = themeColors.headerSubtitleColor
                             )
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = IndiaPostYellow
+                                color = if (themeColors.isDark) themeColors.secondarySurface else IndiaPostYellow,
+                                border = if (themeColors.isDark) BorderStroke(1.dp, IndiaPostYellow.copy(alpha = 0.65f)) else null
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -270,14 +298,14 @@ fun HomeScreen(
                                     Icon(
                                         imageVector = Icons.Filled.CloudOff,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondary,
+                                        tint = if (themeColors.isDark) IndiaPostYellow else MaterialTheme.colorScheme.onSecondary,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "${searchUiState.totalRecordsInDb} Records",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSecondary
+                                        color = if (themeColors.isDark) IndiaPostYellow else MaterialTheme.colorScheme.onSecondary
                                     )
                                 }
                             }
@@ -291,7 +319,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Info,
                                     contentDescription = stringResource(R.string.cd_app_info),
-                                    tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.92f),
+                                    tint = themeColors.headerContentColor.copy(alpha = 0.92f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -300,268 +328,401 @@ fun HomeScreen(
                 }
             }
 
-            // Friendly Microphone Permission Banner (does not block typed search)
-            if (searchUiState.micPermissionMessage != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
-                    modifier = Modifier
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (themeColors.isDark) {
+                HorizontalDivider(thickness = 1.dp, color = themeColors.headerDividerColor)
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Friendly Microphone Permission Banner (does not block typed search)
+                if (searchUiState.micPermissionMessage != null) {
+                    Surface(
+                        color = themeColors.cardBackground,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = searchUiState.micPermissionMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = onDismissMicMessage) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = "Dismiss message",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                imageVector = Icons.Filled.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = searchUiState.micPermissionMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = onDismissMicMessage) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Dismiss message",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (searchUiState.isSearching) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            // If user typed or spoke into the Universal Search Bar on Home, display live ranked results immediately
-            if (searchUiState.query.isNotBlank()) {
-                val summary = searchUiState.summary
-                Row(
-                    modifier = Modifier
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (summary != null) {
-                            "${summary.results.size} result(s) • Exact ${summary.exactCount}, Partial ${summary.partialCount}, Similar ${summary.fuzzyCount}"
-                        } else {
-                            "Searching…"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (searchUiState.isSearching) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = themeColors.secondarySurface
                     )
-                    TextButton(onClick = onOpenSearchScreen) {
-                        Text("Full Screen")
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
                 }
 
-                if (summary != null && summary.results.isEmpty() && !searchUiState.isSearching) {
-                    Box(
+                // If user typed or spoke into the Universal Search Bar on Home, display live ranked results immediately
+                if (searchUiState.query.isNotBlank()) {
+                    val summary = searchUiState.summary
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
+                            .widthIn(max = 680.dp)
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = "No matching postal records found",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                        Text(
+                            text = if (summary != null) {
+                                "${summary.results.size} result(s) • Exact ${summary.exactCount}, Partial ${summary.partialCount}, Similar ${summary.fuzzyCount}"
+                            } else {
+                                "Searching…"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = onOpenSearchScreen,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = if (themeColors.isDark) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Try searching by Village Name.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        ) {
+                            Text("Full Screen")
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+
+                    if (summary != null && summary.results.isEmpty() && !searchUiState.isSearching) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "No matching postal records found",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Try searching by Village Name.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        val listState = remember(summary, searchUiState.searchRevision) {
+                            LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
+                        }
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .widthIn(max = 680.dp)
+                                .fillMaxWidth()
+                                .testTag("home_search_results_list"),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
+                            items(
+                                items = summary?.results.orEmpty(),
+                                key = { it.record.id }
+                            ) { item ->
+                                PostalRecordListItem(
+                                    item = item,
+                                    highlightQuery = searchUiState.query
+                                )
+                            }
                         }
                     }
                 } else {
-                    LazyColumn(
+                    // Default Home Dashboard: Quick Actions Header + Theme Toggle, 4 Main Actions, Uploaded Lists & Ready Offline Card
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .widthIn(max = 680.dp)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = 16.dp)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(
-                            items = summary?.results.orEmpty(),
-                            key = { it.record.id }
-                        ) { item ->
-                            PostalRecordListItem(
-                                item = item,
-                                highlightQuery = searchUiState.query
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp)
+                                .testTag("quick_actions_header_row"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Quick Actions",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("quick_actions_heading")
+                            )
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            ThemeTogglePillButton(
+                                isDarkMode = isDarkMode,
+                                onToggle = onToggleTheme
                             )
                         }
-                    }
-                }
-            } else {
-                // Default Home Dashboard: 4 Main Actions + Offline Status / Empty State Prompt
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Quick Actions",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        HomeActionTile(
-                            title = stringResource(R.string.action_search_records),
-                            subtitle = "Search by village",
-                            icon = Icons.Filled.Search,
-                            accentPrimary = true,
-                            onClick = onOpenSearchScreen,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_action_search")
-                        )
-                        HomeActionTile(
-                            title = stringResource(R.string.action_import_file),
-                            subtitle = "PDF, OCR & Excel",
-                            icon = Icons.Filled.UploadFile,
-                            accentPrimary = false,
-                            onClick = onOpenImportScreen,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_action_import")
-                        )
-                    }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            HomeActionTile(
+                                title = stringResource(R.string.action_search_records),
+                                subtitle = "Search by village",
+                                icon = Icons.Filled.Search,
+                                accentPrimary = true,
+                                onClick = onOpenSearchScreen,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_action_search")
+                            )
+                            HomeActionTile(
+                                title = stringResource(R.string.action_import_file),
+                                subtitle = "PDF, OCR & Excel",
+                                icon = Icons.Filled.UploadFile,
+                                accentPrimary = false,
+                                onClick = onOpenImportScreen,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_action_import")
+                            )
+                        }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        HomeActionTile(
-                            title = stringResource(R.string.action_manage_data),
-                            subtitle = "View, edit & delete",
-                            icon = Icons.Filled.EditNote,
-                            accentPrimary = false,
-                            onClick = onOpenManageDataScreen,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_action_manage")
-                        )
-                        HomeActionTile(
-                            title = stringResource(R.string.action_backup_restore),
-                            subtitle = "Offline JSON & CSV",
-                            icon = Icons.Filled.SettingsBackupRestore,
-                            accentPrimary = true,
-                            onClick = onOpenBackupRestoreScreen,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_action_backup")
-                        )
-                    }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            HomeActionTile(
+                                title = stringResource(R.string.action_manage_data),
+                                subtitle = "View, edit & delete",
+                                icon = Icons.Filled.EditNote,
+                                accentPrimary = false,
+                                onClick = onOpenManageDataScreen,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_action_manage")
+                            )
+                            HomeActionTile(
+                                title = stringResource(R.string.action_backup_restore),
+                                subtitle = "Offline JSON & CSV",
+                                icon = Icons.Filled.SettingsBackupRestore,
+                                accentPrimary = true,
+                                onClick = onOpenBackupRestoreScreen,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_action_backup")
+                            )
+                        }
 
-                    if (sortingLists.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Uploaded Sorting Lists",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
+                        if (sortingLists.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Uploaded Sorting Lists",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
 
-                        sortingLists.chunked(2).forEachIndexed { rowIndex, rowLists ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                rowLists.forEachIndexed { colIndex, list ->
-                                    HomeActionTile(
-                                        title = list.name,
-                                        subtitle = "${list.recordCount} records • Search",
-                                        icon = Icons.AutoMirrored.Filled.List,
-                                        accentPrimary = (rowIndex + colIndex) % 2 == 0,
-                                        onClick = { onOpenSortingListSearch(list) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("home_list_tile_${list.id}")
-                                    )
-                                }
-                                if (rowLists.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
+                            sortingLists.chunked(2).forEachIndexed { rowIndex, rowLists ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowLists.forEachIndexed { colIndex, list ->
+                                        HomeActionTile(
+                                            title = list.name,
+                                            subtitle = "${list.recordCount} records • Search",
+                                            icon = Icons.AutoMirrored.Filled.List,
+                                            accentPrimary = (rowIndex + colIndex) % 2 == 0,
+                                            onClick = { onOpenSortingListSearch(list) },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("home_list_tile_${list.id}")
+                                        )
+                                    }
+                                    if (rowLists.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    if (searchUiState.totalRecordsInDb > 0) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        if (searchUiState.totalRecordsInDb > 0) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Card(
+                                shape = RoundedCornerShape(14.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (themeColors.isDark) {
+                                        themeColors.cardBackground
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    }
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (themeColors.isDark) {
+                                        themeColors.border
+                                    } else {
+                                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
+                                    }
+                                )
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(40.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Search,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondary
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (themeColors.isDark) {
+                                            themeColors.secondarySurface
+                                        } else {
+                                            MaterialTheme.colorScheme.secondary
+                                        },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Search,
+                                                contentDescription = null,
+                                                tint = if (themeColors.isDark) {
+                                                    MaterialTheme.colorScheme.secondary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSecondary
+                                                }
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${searchUiState.totalRecordsInDb} Postal Records Ready Offline",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (themeColors.isDark) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            }
+                                        )
+                                        Text(
+                                            text = "Type or tap the mic to search by Village Name.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (themeColors.isDark) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                            }
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${searchUiState.totalRecordsInDb} Postal Records Ready Offline",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
-                                    Text(
-                                        text = "Type or tap the mic to search by Village Name.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-                                    )
-                                }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeTogglePillButton(
+    isDarkMode: Boolean,
+    onToggle: () -> Unit
+) {
+    val themeColors = SortingHelperThemeTokens.colors
+    val labelText = if (isDarkMode) {
+        stringResource(R.string.theme_toggle_light_mode)
+    } else {
+        stringResource(R.string.theme_toggle_dark_mode)
+    }
+    val actionDescription = if (isDarkMode) {
+        stringResource(R.string.cd_switch_to_light_mode)
+    } else {
+        stringResource(R.string.cd_switch_to_dark_mode)
+    }
+
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics { contentDescription = actionDescription }
+            .testTag("theme_toggle_button"),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = themeColors.themeToggleBg,
+            border = BorderStroke(1.dp, themeColors.themeToggleBorder),
+            shadowElevation = 0.dp
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = if (isDarkMode) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    contentDescription = null,
+                    tint = themeColors.themeToggleIconTint,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = labelText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = themeColors.themeToggleText,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -576,13 +737,14 @@ private fun HomeActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val themeColors = SortingHelperThemeTokens.colors
     Card(
         onClick = onClick,
         modifier = modifier.height(112.dp),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        colors = CardDefaults.cardColors(containerColor = themeColors.cardBackground),
+        elevation = CardDefaults.cardElevation(defaultElevation = themeColors.cardElevation),
+        border = BorderStroke(1.dp, themeColors.border)
     ) {
         Column(
             modifier = Modifier
@@ -592,14 +754,22 @@ private fun HomeActionTile(
         ) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (accentPrimary) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                color = if (accentPrimary) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                },
                 modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (accentPrimary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = if (accentPrimary) {
+                            if (themeColors.isDark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+                        } else {
+                            if (themeColors.isDark) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSecondaryContainer
+                        },
                         modifier = Modifier.size(22.dp)
                     )
                 }

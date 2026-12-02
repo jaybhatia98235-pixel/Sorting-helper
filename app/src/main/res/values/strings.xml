@@ -16,4 +16,8 @@
     <string name="app_info_developer_name">Nitin Medla</string>
     <string name="app_info_developer_role">SA, SRO Ratlam</string>
     <string name="empty_db_illustration_desc">Postal sorting shelf illustration</string>
+    <string name="theme_toggle_dark_mode">Dark Mode</string>
+    <string name="theme_toggle_light_mode">Light Mode</string>
+    <string name="cd_switch_to_dark_mode">Switch to AMOLED Dark Mode</string>
+    <string name="cd_switch_to_light_mode">Switch to Light Mode</string>
 </resources>

@@ -29,8 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -41,8 +39,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.PaperWhite
+import com.example.ui.components.SortingHelperTopAppBar
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.EditRecordUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,14 +69,17 @@ fun EditRecordScreen(
         }
     }
 
+    val themeColors = SortingHelperThemeTokens.colors
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            SortingHelperTopAppBar(
                 title = {
                     Text(
                         text = if (recordId > 0L) "Edit Record" else "Add Postal Record",
-                        color = PaperWhite
+                        color = themeColors.headerContentColor
                     )
                 },
                 navigationIcon = {
@@ -86,11 +87,10 @@ fun EditRecordScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = IndiaPostRed)
+                }
             )
         }
     ) { innerPadding ->

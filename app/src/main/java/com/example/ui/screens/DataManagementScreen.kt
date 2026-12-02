@@ -41,8 +41,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,10 +57,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.PostalRecord
-import com.example.ui.theme.IndiaPostRed
+import com.example.ui.components.SortingHelperTopAppBar
 import com.example.ui.theme.IndiaPostYellow
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.PaperWhite
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.DataManagementUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +76,7 @@ fun DataManagementScreen(
 ) {
     var pendingDelete by remember { mutableStateOf<PostalRecord?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val themeColors = SortingHelperThemeTokens.colors
 
     LaunchedEffect(uiState.statusMessage) {
         uiState.statusMessage?.let { msg ->
@@ -89,6 +88,7 @@ fun DataManagementScreen(
     pendingDelete?.let { record ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
+            containerColor = themeColors.cardBackground,
             title = { Text("Delete Record Permanently?") },
             text = {
                 Text(
@@ -116,16 +116,17 @@ fun DataManagementScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            SortingHelperTopAppBar(
                 title = {
                     Column {
-                        Text("Data Management", color = PaperWhite)
+                        Text("Data Management", color = themeColors.headerContentColor)
                         Text(
                             text = "${uiState.totalCount} total records",
                             style = MaterialTheme.typography.bodySmall,
-                            color = PaperWhite.copy(alpha = 0.85f)
+                            color = themeColors.headerSubtitleColor
                         )
                     }
                 },
@@ -134,11 +135,10 @@ fun DataManagementScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = IndiaPostRed)
+                }
             )
         },
         floatingActionButton = {
@@ -239,14 +239,15 @@ private fun DataManagementListItem(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val themeColors = SortingHelperThemeTokens.colors
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = RoundedCornerShape(10.dp),
-        color = com.example.ui.theme.PaperWhite,
-        shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, com.example.ui.theme.OutlineWarm)
+        color = themeColors.cardBackground,
+        shadowElevation = if (themeColors.isDark) 0.dp else 1.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, themeColors.border)
     ) {
         Row(
             modifier = Modifier

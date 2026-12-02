@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,8 +40,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,11 +58,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.components.PostalRecordListItem
+import com.example.ui.components.SortingHelperTopAppBar
 import com.example.ui.components.UniversalSearchBar
 import com.example.ui.components.VoiceSearchDialog
 import com.example.ui.components.rememberVoicePermissionLauncher
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.PaperWhite
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.SearchUiState
 import com.example.voice.VoiceSearchState
 
@@ -132,21 +131,24 @@ fun SearchScreen(
         onDismiss = onDismissVoiceOverlay
     )
 
+    val themeColors = SortingHelperThemeTokens.colors
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            SortingHelperTopAppBar(
                 title = {
                     Column {
                         Text(
                             text = "Search Records",
                             style = MaterialTheme.typography.titleLarge,
-                            color = PaperWhite
+                            color = themeColors.headerContentColor
                         )
                         Text(
                             text = "${searchUiState.totalRecordsInDb} postal records offline",
                             style = MaterialTheme.typography.bodySmall,
-                            color = PaperWhite.copy(alpha = 0.85f)
+                            color = themeColors.headerSubtitleColor
                         )
                     }
                 },
@@ -158,14 +160,10 @@ fun SearchScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = IndiaPostRed,
-                    titleContentColor = PaperWhite
-                )
+                }
             )
         },
         bottomBar = {
@@ -173,9 +171,9 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("bottom_search_bar_container"),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp,
-                shadowElevation = 8.dp
+                color = themeColors.bottomBarBackground,
+                tonalElevation = 0.dp,
+                shadowElevation = themeColors.barElevation
             ) {
                 Column(
                     modifier = Modifier
@@ -188,7 +186,7 @@ fun SearchScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        color = themeColors.border
                     )
                     Column(
                         modifier = Modifier
@@ -234,7 +232,7 @@ fun SearchScreen(
         ) {
             if (searchUiState.micPermissionMessage != null) {
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    color = themeColors.cardBackground,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
                     modifier = Modifier
@@ -249,13 +247,13 @@ fun SearchScreen(
                         Icon(
                             Icons.Filled.Info,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            tint = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = searchUiState.micPermissionMessage,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = onDismissMicMessage) {
@@ -270,7 +268,8 @@ fun SearchScreen(
                     modifier = Modifier
                         .widthIn(max = 680.dp)
                         .fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = themeColors.secondarySurface
                 )
             }
 
@@ -318,7 +317,7 @@ fun SearchScreen(
                 val summary = searchUiState.summary
                 if (summary != null) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        color = themeColors.secondarySurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -372,7 +371,11 @@ fun SearchScreen(
                             }
                         }
                     } else {
+                        val listState = remember(summary, searchUiState.searchRevision) {
+                            LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
+                        }
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier
                                 .weight(1f)
                                 .widthIn(max = 680.dp)

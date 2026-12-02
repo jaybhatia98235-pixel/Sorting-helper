@@ -49,8 +49,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,13 +66,9 @@ import com.example.R
 import com.example.domain.model.ImportSourceType
 import com.example.domain.model.ImportedRecordDraft
 import com.example.domain.model.SortingList
-import com.example.ui.theme.IndiaPostRed
+import com.example.ui.components.SortingHelperTopAppBar
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.PaperWhite
-import com.example.ui.theme.StatusAmber
-import com.example.ui.theme.StatusAmberSoft
-import com.example.ui.theme.StatusGreen
-import com.example.ui.theme.StatusGreenSoft
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.ImportTargetMode
 import com.example.ui.viewmodel.ImportUiState
 
@@ -99,6 +93,7 @@ fun ImportPreviewScreen(
 ) {
     var editingDraft by remember { mutableStateOf<ImportedRecordDraft?>(null) }
     var showReplaceConfirmDialog by remember { mutableStateOf(false) }
+    val themeColors = SortingHelperThemeTokens.colors
 
     editingDraft?.let { draft ->
         EditDraftDialog(
@@ -117,6 +112,7 @@ fun ImportPreviewScreen(
         val targetListCount = targetList?.recordCount ?: existingDbCount
         AlertDialog(
             onDismissRequest = { showReplaceConfirmDialog = false },
+            containerColor = themeColors.cardBackground,
             title = { Text("Replace List Data?") },
             text = {
                 Text(
@@ -144,26 +140,26 @@ fun ImportPreviewScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Import Preview", color = PaperWhite) },
+            SortingHelperTopAppBar(
+                title = { Text("Import Preview", color = themeColors.headerContentColor) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = IndiaPostRed)
+                }
             )
         },
         bottomBar = {
             if (uiState is ImportUiState.PreviewReady) {
                 Surface(
-                    shadowElevation = 8.dp,
-                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = themeColors.barElevation,
+                    color = themeColors.bottomBarBackground,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -172,6 +168,8 @@ fun ImportPreviewScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        HorizontalDivider(color = themeColors.border)
+                        Spacer(modifier = Modifier.height(10.dp))
                         if (uiState.targetMode == ImportTargetMode.CREATE_NEW) {
                             Text(
                                 text = "Save ${uiState.drafts.size} record(s) as a separate sorting list",
@@ -250,13 +248,14 @@ fun ImportPreviewScreen(
                     if (uiState.isSaving) {
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = themeColors.secondarySurface
                         )
                     }
 
                     // Summary Header
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        color = themeColors.secondarySurface,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -305,8 +304,8 @@ fun ImportPreviewScreen(
                                         onClick = onToggleNeedsReviewFilter,
                                         label = { Text("Needs Review (${uiState.suspiciousCount})") },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = StatusAmberSoft,
-                                            selectedLabelColor = StatusAmber
+                                            selectedContainerColor = themeColors.statusAmberBg,
+                                            selectedLabelColor = themeColors.statusAmberFg
                                         )
                                     )
                                 }
@@ -441,13 +440,13 @@ fun ImportPreviewScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = StatusGreenSoft,
+                            color = themeColors.statusGreenBg,
                             modifier = Modifier.size(72.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckCircle,
                                 contentDescription = null,
-                                tint = StatusGreen,
+                                tint = themeColors.statusGreenFg,
                                 modifier = Modifier.padding(16.dp)
                             )
                         }
@@ -517,6 +516,7 @@ private fun ImportPreviewRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val themeColors = SortingHelperThemeTokens.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -525,11 +525,12 @@ private fun ImportPreviewRow(
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (draft.isSuspicious) StatusAmberSoft.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface
+                containerColor = if (draft.isSuspicious) themeColors.statusAmberBg else themeColors.cardBackground
             ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             border = BorderStroke(
                 width = 1.dp,
-                color = if (draft.isSuspicious) StatusAmber else MaterialTheme.colorScheme.outline
+                color = if (draft.isSuspicious) themeColors.statusAmberFg else themeColors.border
             )
         ) {
             Column(modifier = Modifier.padding(12.dp)) {
@@ -541,14 +542,14 @@ private fun ImportPreviewRow(
                         Icon(
                             imageVector = Icons.Filled.WarningAmber,
                             contentDescription = null,
-                            tint = StatusAmber,
+                            tint = themeColors.statusAmberFg,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = draft.issueNote,
                             style = MaterialTheme.typography.labelMedium,
-                            color = StatusAmber
+                            color = themeColors.statusAmberFg
                         )
                     }
                 }
@@ -636,8 +637,10 @@ private fun EditDraftDialog(
     var district by remember(draft.draftId) { mutableStateOf(draft.district) }
     var pinCode by remember(draft.draftId) { mutableStateOf(draft.pinCode) }
 
+    val themeColors = SortingHelperThemeTokens.colors
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = themeColors.cardBackground,
         title = { Text("Edit Extracted Record") },
         text = {
             Column(

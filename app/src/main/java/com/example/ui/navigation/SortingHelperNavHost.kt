@@ -28,11 +28,13 @@ import com.example.ui.viewmodel.ImportViewModel
 import com.example.ui.viewmodel.ListSearchViewModel
 import com.example.ui.viewmodel.SearchViewModel
 import com.example.ui.viewmodel.SeparateListsViewModel
+import com.example.ui.viewmodel.ThemeViewModel
 
 @Composable
 fun SortingHelperNavHost(
     viewModelFactory: ViewModelProvider.Factory,
-    navController: NavHostController = rememberNavController()
+    navController: NavHostController = rememberNavController(),
+    themeViewModel: ThemeViewModel = viewModel(factory = viewModelFactory)
 ) {
     val searchViewModel: SearchViewModel = viewModel(factory = viewModelFactory)
     val importViewModel: ImportViewModel = viewModel(factory = viewModelFactory)
@@ -48,9 +50,12 @@ fun SortingHelperNavHost(
         composable<Route.Home> {
             val searchState by searchViewModel.uiState.collectAsStateWithLifecycle()
             val separateListsState by separateListsViewModel.uiState.collectAsStateWithLifecycle()
+            val isDarkMode by themeViewModel.isDarkMode.collectAsStateWithLifecycle()
             HomeScreen(
                 searchUiState = searchState,
                 sortingLists = separateListsState.lists,
+                isDarkMode = isDarkMode,
+                onToggleTheme = themeViewModel::toggleTheme,
                 onQueryChange = searchViewModel::onQueryChanged,
                 onClearQuery = searchViewModel::clearQuery,
                 onStartVoiceSearch = searchViewModel::startVoiceRecognition,

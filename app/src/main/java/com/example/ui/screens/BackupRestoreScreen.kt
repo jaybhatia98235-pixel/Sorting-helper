@@ -41,8 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,10 +54,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.BackupFormat
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.PaperWhite
-import com.example.ui.theme.StatusGreen
-import com.example.ui.theme.StatusGreenSoft
+import com.example.ui.components.SortingHelperTopAppBar
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.BackupRestoreUiState
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -103,10 +99,12 @@ fun BackupRestoreScreen(
         SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
     }
 
+    val themeColors = SortingHelperThemeTokens.colors
     val preview = uiState.restorePreview
     if (showReplaceDialog && preview != null) {
         AlertDialog(
             onDismissRequest = { showReplaceDialog = false },
+            containerColor = themeColors.cardBackground,
             title = { Text("Replace Existing Database?") },
             text = {
                 Text(
@@ -134,19 +132,19 @@ fun BackupRestoreScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Backup & Restore", color = PaperWhite) },
+            SortingHelperTopAppBar(
+                title = { Text("Backup & Restore", color = themeColors.headerContentColor) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = IndiaPostRed)
+                }
             )
         }
     ) { innerPadding ->
@@ -179,7 +177,8 @@ fun BackupRestoreScreen(
                             Text(uiState.busyMessage, style = MaterialTheme.typography.titleSmall)
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth(),
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = themeColors.secondarySurface
                             )
                         }
                     }
@@ -188,10 +187,10 @@ fun BackupRestoreScreen(
                 if (uiState.statusMessage != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = if (uiState.isError) MaterialTheme.colorScheme.primaryContainer else StatusGreenSoft,
+                        color = if (uiState.isError) MaterialTheme.colorScheme.primaryContainer else themeColors.statusGreenBg,
                         border = BorderStroke(
                             1.dp,
-                            if (uiState.isError) MaterialTheme.colorScheme.primary else StatusGreen
+                            if (uiState.isError) MaterialTheme.colorScheme.primary else themeColors.statusGreenFg
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -202,13 +201,13 @@ fun BackupRestoreScreen(
                             Icon(
                                 imageVector = if (uiState.isError) Icons.Filled.ErrorOutline else Icons.Filled.CheckCircle,
                                 contentDescription = null,
-                                tint = if (uiState.isError) MaterialTheme.colorScheme.primary else StatusGreen
+                                tint = if (uiState.isError) MaterialTheme.colorScheme.primary else themeColors.statusGreenFg
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = uiState.statusMessage,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (uiState.isError) MaterialTheme.colorScheme.onPrimaryContainer else StatusGreen,
+                                color = if (uiState.isError) MaterialTheme.colorScheme.onPrimaryContainer else themeColors.statusGreenFg,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onClearStatusMessage) {
@@ -222,7 +221,13 @@ fun BackupRestoreScreen(
                 if (preview != null) {
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (themeColors.isDark) {
+                                themeColors.cardBackground
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                        ),
                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
                     ) {
                         Column(
@@ -234,12 +239,20 @@ fun BackupRestoreScreen(
                             Text(
                                 text = "Restore Preview (${preview.format.name})",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = if (themeColors.isDark) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
                             )
                             Text(
                                 text = "File: ${preview.fileName}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = if (themeColors.isDark) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                             PreviewStatRow("Valid Records in File", "${preview.parsedRecords.size}")
@@ -412,6 +425,12 @@ fun BackupRestoreScreen(
 
 @Composable
 private fun PreviewStatRow(label: String, value: String) {
+    val themeColors = SortingHelperThemeTokens.colors
+    val rowColor = if (themeColors.isDark) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
@@ -419,12 +438,12 @@ private fun PreviewStatRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSecondaryContainer
+            color = rowColor
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSecondaryContainer
+            color = rowColor
         )
     }
 }

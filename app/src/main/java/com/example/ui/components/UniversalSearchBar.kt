@@ -23,8 +23,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
@@ -36,8 +39,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -54,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.example.R
+import com.example.ui.theme.SortingHelperThemeTokens
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun rememberVoicePermissionLauncher(
@@ -108,15 +118,53 @@ fun UniversalSearchBar(
     isListening: Boolean = false
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
+    val textFieldState = rememberTextFieldState(initialText = query)
+    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
+    val latestOnSearchSubmit by rememberUpdatedState(onSearchSubmit)
+    val latestQuery by rememberUpdatedState(query)
+    val pendingEchoes = remember { ArrayDeque<String>() }
+    var lastAppliedExternalQuery by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }
+            .drop(1)
+            .collect { typed ->
+                if (lastAppliedExternalQuery == typed) {
+                    lastAppliedExternalQuery = null
+                } else {
+                    lastAppliedExternalQuery = null
+                    if (pendingEchoes.size >= 32) {
+                        pendingEchoes.removeFirst()
+                    }
+                    pendingEchoes.addLast(typed)
+                    latestOnQueryChange(typed)
+                }
+            }
+    }
+
+    LaunchedEffect(query) {
+        val echoIdx = pendingEchoes.indexOfFirst { it == query }
+        if (echoIdx >= 0) {
+            repeat(echoIdx + 1) {
+                if (pendingEchoes.isNotEmpty()) pendingEchoes.removeFirst()
+            }
+        } else if (textFieldState.text.toString() != query) {
+            pendingEchoes.clear()
+            lastAppliedExternalQuery = query
+            textFieldState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
+
+    val themeColors = SortingHelperThemeTokens.colors
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 3.dp,
+        color = themeColors.searchInputBackground,
+        shadowElevation = if (themeColors.isDark) 0.dp else 3.dp,
         border = BorderStroke(
             width = if (isListening) 2.dp else 1.dp,
-            color = if (isListening) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            color = if (isListening) MaterialTheme.colorScheme.primary else themeColors.border
         )
     ) {
         Row(
@@ -140,7 +188,7 @@ fun UniversalSearchBar(
                     .padding(vertical = 10.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
-                if (query.isEmpty()) {
+                if (textFieldState.text.isEmpty()) {
                     Text(
                         text = if (isListening) {
                             "Listening… Speak in English (India)"
@@ -164,27 +212,37 @@ fun UniversalSearchBar(
                     .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
 
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    state = textFieldState,
                     modifier = fieldModifier,
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            keyboardController?.hide()
-                            onSearchSubmit()
+                    onKeyboardAction = {
+                        val current = textFieldState.text.toString()
+                        if (current != latestQuery) {
+                            latestOnQueryChange(current)
                         }
-                    )
+                        keyboardController?.hide()
+                        latestOnSearchSubmit()
+                    }
                 )
             }
 
-            if (query.isNotEmpty()) {
+            if (textFieldState.text.isNotEmpty() || query.isNotEmpty()) {
                 IconButton(
-                    onClick = onClear,
+                    onClick = {
+                        pendingEchoes.clear()
+                        if (textFieldState.text.isNotEmpty()) {
+                            lastAppliedExternalQuery = ""
+                            textFieldState.clearText()
+                        } else {
+                            lastAppliedExternalQuery = null
+                        }
+                        onClear()
+                    },
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("clear_search_button")

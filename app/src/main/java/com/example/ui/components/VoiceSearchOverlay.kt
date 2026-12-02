@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.voice.VoiceSearchState
 
 @Composable
@@ -48,12 +50,14 @@ fun VoiceSearchDialog(
     onDismiss: () -> Unit
 ) {
     if (voiceState is VoiceSearchState.Idle) return
+    val themeColors = SortingHelperThemeTokens.colors
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp
+            color = themeColors.cardBackground,
+            tonalElevation = if (themeColors.isDark) 0.dp else 6.dp,
+            border = if (themeColors.isDark) BorderStroke(1.dp, themeColors.border) else null
         ) {
             Column(
                 modifier = Modifier

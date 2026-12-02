@@ -7,6 +7,7 @@ import com.example.data.importexport.BackupRestoreManager
 import com.example.data.importexport.ExcelImportProcessor
 import com.example.data.importexport.PdfImportProcessor
 import com.example.data.local.SortingDatabase
+import com.example.data.preferences.ThemePreferencesRepository
 import com.example.data.repository.PostalRepository
 import com.example.domain.search.UniversalSearchEngine
 import com.example.ui.viewmodel.BackupRestoreViewModel
@@ -15,6 +16,7 @@ import com.example.ui.viewmodel.ImportViewModel
 import com.example.ui.viewmodel.ListSearchViewModel
 import com.example.ui.viewmodel.SearchViewModel
 import com.example.ui.viewmodel.SeparateListsViewModel
+import com.example.ui.viewmodel.ThemeViewModel
 import com.example.voice.VoiceSearchManager
 
 class AppContainer(context: Context) {
@@ -22,6 +24,10 @@ class AppContainer(context: Context) {
 
     val database: SortingDatabase by lazy {
         SortingDatabase.create(appContext)
+    }
+
+    val themePreferencesRepository: ThemePreferencesRepository by lazy {
+        ThemePreferencesRepository(appContext)
     }
 
     val searchEngine: UniversalSearchEngine by lazy {
@@ -63,6 +69,8 @@ class AppContainer(context: Context) {
                         DataManagementViewModel(repository) as T
                     modelClass.isAssignableFrom(BackupRestoreViewModel::class.java) ->
                         BackupRestoreViewModel(appContext, repository, backupRestoreManager) as T
+                    modelClass.isAssignableFrom(ThemeViewModel::class.java) ->
+                        ThemeViewModel(themePreferencesRepository) as T
                     else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }
             }

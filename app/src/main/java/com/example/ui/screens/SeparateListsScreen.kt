@@ -46,8 +46,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,12 +63,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.model.SortingList
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.IndiaPostRedDeep
-import com.example.ui.theme.IndiaPostRedSoft
+import com.example.ui.components.SortingHelperTopAppBar
 import com.example.ui.theme.IndiaPostYellow
-import com.example.ui.theme.OutlineWarm
-import com.example.ui.theme.PaperWhite
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.SeparateListsUiState
 import java.text.DateFormat
 import java.util.Date
@@ -91,6 +86,7 @@ fun SeparateListsScreen(
     var pendingRenameList by remember { mutableStateOf<SortingList?>(null) }
     var pendingDeleteList by remember { mutableStateOf<SortingList?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val themeColors = SortingHelperThemeTokens.colors
 
     LaunchedEffect(uiState.statusMessage) {
         uiState.statusMessage?.let { msg ->
@@ -110,6 +106,7 @@ fun SeparateListsScreen(
         var newName by remember(list.id) { mutableStateOf(list.name) }
         AlertDialog(
             onDismissRequest = { pendingRenameList = null },
+            containerColor = themeColors.cardBackground,
             title = { Text("Rename Sorting List") },
             text = {
                 OutlinedTextField(
@@ -145,6 +142,7 @@ fun SeparateListsScreen(
     pendingDeleteList?.let { list ->
         AlertDialog(
             onDismissRequest = { pendingDeleteList = null },
+            containerColor = themeColors.cardBackground,
             title = { Text("Delete Sorting List?") },
             text = {
                 Text(
@@ -173,20 +171,21 @@ fun SeparateListsScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            SortingHelperTopAppBar(
                 title = {
                     Column {
                         Text(
                             text = "Separate Lists",
                             style = MaterialTheme.typography.titleLarge,
-                            color = PaperWhite
+                            color = themeColors.headerContentColor
                         )
                         Text(
                             text = "${uiState.lists.size} imported sorting list(s)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = PaperWhite.copy(alpha = 0.85f)
+                            color = themeColors.headerSubtitleColor
                         )
                     }
                 },
@@ -195,11 +194,10 @@ fun SeparateListsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = IndiaPostRed)
+                }
             )
         },
         floatingActionButton = {
@@ -296,6 +294,7 @@ private fun SeparateListRow(
     onUpdateData: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val themeColors = SortingHelperThemeTokens.colors
     val dateLabel = remember(list.updatedAt) {
         DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(list.updatedAt))
     }
@@ -307,9 +306,9 @@ private fun SeparateListRow(
             .padding(horizontal = 12.dp, vertical = 5.dp)
             .testTag("separate_list_item_${list.id}"),
         shape = RoundedCornerShape(12.dp),
-        color = PaperWhite,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, OutlineWarm)
+        color = themeColors.cardBackground,
+        shadowElevation = if (themeColors.isDark) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, themeColors.border)
     ) {
         Column(
             modifier = Modifier
@@ -341,12 +340,12 @@ private fun SeparateListRow(
 
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = IndiaPostRedSoft
+                    color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
                         text = "${list.recordCount} records",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = IndiaPostRedDeep,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                     )
                 }
@@ -354,7 +353,7 @@ private fun SeparateListRow(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 8.dp),
-                color = OutlineWarm.copy(alpha = 0.7f)
+                color = themeColors.border
             )
 
             FlowRow(

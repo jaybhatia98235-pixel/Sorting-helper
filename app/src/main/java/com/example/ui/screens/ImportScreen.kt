@@ -43,8 +43,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -54,8 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.importexport.PdfOcrLanguageMode
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.PaperWhite
+import com.example.ui.components.SortingHelperTopAppBar
+import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.ImportUiState
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -91,21 +89,23 @@ fun ImportScreen(
         "application/vnd.ms-excel"
     )
 
+    val themeColors = SortingHelperThemeTokens.colors
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Import PDF / Excel", color = PaperWhite) },
+            SortingHelperTopAppBar(
+                title = { Text("Import PDF / Excel", color = themeColors.headerContentColor) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.cd_back),
-                            tint = PaperWhite
+                            tint = themeColors.headerContentColor
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = IndiaPostRed)
+                }
             )
         }
     ) { innerPadding ->
@@ -126,7 +126,13 @@ fun ImportScreen(
                 if (!targetListName.isNullOrBlank()) {
                     Card(
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (themeColors.isDark) {
+                                themeColors.cardBackground
+                            } else {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            }
+                        ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -141,12 +147,20 @@ fun ImportScreen(
                             Text(
                                 text = "Updating sorting list: $targetListName",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = if (themeColors.isDark) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                }
                             )
                             Text(
                                 text = "After picking a PDF or Excel file, you can replace or merge into this list (or save as a new list).",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                color = if (themeColors.isDark) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                }
                             )
                         }
                     }
@@ -182,12 +196,14 @@ fun ImportScreen(
                                                 .coerceIn(0f, 1f)
                                         },
                                         modifier = Modifier.fillMaxWidth(),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = themeColors.secondarySurface
                                     )
                                 } else {
                                     LinearProgressIndicator(
                                         modifier = Modifier.fillMaxWidth(),
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = themeColors.secondarySurface
                                     )
                                 }
                                 Text(
@@ -361,7 +377,8 @@ fun ImportScreen(
                 // Supported formats overview
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    colors = CardDefaults.cardColors(containerColor = themeColors.secondarySurface),
+                    border = BorderStroke(1.dp, themeColors.border)
                 ) {
                     Column(
                         modifier = Modifier

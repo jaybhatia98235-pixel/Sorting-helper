@@ -11,6 +11,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -35,9 +37,6 @@ class ListSearchViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _query = MutableStateFlow("")
-    private val _isSearching = MutableStateFlow(false)
-    private val _summary = MutableStateFlow<SearchQuerySummary?>(null)
-    private val _micPermissionMessage = MutableStateFlow<String?>(null)
     private val _immediateTrigger = MutableStateFlow(0L)
 
     private val listRecordCount: StateFlow<Int> = _selectedListId
@@ -46,36 +45,22 @@ class ListSearchViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    private val searchCoreFlow = combine(
-        _query,
-        _isSearching,
-        listRecordCount,
-        _summary
-    ) { query, isSearching, total, summary ->
-        SearchUiState(
-            query = query,
-            isSearching = isSearching,
-            totalRecordsInDb = total,
-            summary = summary
-        )
-    }
-
-    val uiState: StateFlow<SearchUiState> = combine(
-        searchCoreFlow,
-        voiceSearchManager.state,
-        _micPermissionMessage
-    ) { core, voiceState, micMsg ->
-        core.copy(
-            voiceState = voiceState,
-            micPermissionMessage = micMsg
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = SearchUiState()
-    )
+    private val _uiState = MutableStateFlow(SearchUiState())
+    val uiState: StateFlow<SearchUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            listRecordCount.collect { total ->
+                _uiState.update { it.copy(totalRecordsInDb = total) }
+            }
+        }
+
+        viewModelScope.launch {
+            voiceSearchManager.state.collect { voiceState ->
+                _uiState.update { it.copy(voiceState = voiceState) }
+            }
+        }
+
         viewModelScope.launch {
             combine(
                 _selectedListId,
@@ -83,20 +68,29 @@ class ListSearchViewModel(
                 listRecordCount,
                 _immediateTrigger
             ) { listId, q, _, _ -> listId to q }
-                .distinctUntilChanged { old, new -> old == new && _summary.value != null }
+                .distinctUntilChanged { old, new -> old == new && _uiState.value.summary != null }
                 .mapLatest { (listId, q) ->
                     if (listId == null || q.isBlank()) {
-                        _isSearching.value = false
+                        _uiState.update { it.copy(isSearching = false) }
                         null
                     } else {
-                        _isSearching.value = true
+                        _uiState.update { it.copy(isSearching = true) }
                         val result = repository.search(q, listId = listId)
-                        _isSearching.value = false
+                        _uiState.update { it.copy(isSearching = false) }
                         result
                     }
                 }
                 .collect { summary ->
-                    _summary.value = summary
+                    _uiState.update { state ->
+                        if (state.query.isBlank()) {
+                            state.copy(summary = null, isSearching = false)
+                        } else {
+                            state.copy(
+                                summary = summary,
+                                searchRevision = state.searchRevision + 1L
+                            )
+                        }
+                    }
                 }
         }
     }
@@ -105,37 +99,54 @@ class ListSearchViewModel(
         if (_selectedListId.value != listId) {
             _selectedListId.value = listId
             _query.value = ""
-            _summary.value = null
-            _isSearching.value = false
-            _micPermissionMessage.value = null
+            _uiState.update {
+                it.copy(
+                    query = "",
+                    summary = null,
+                    isSearching = false,
+                    micPermissionMessage = null
+                )
+            }
         }
     }
 
     fun onQueryChanged(newQuery: String) {
         _query.value = newQuery
-        if (newQuery.isBlank()) {
-            _summary.value = null
-            _isSearching.value = false
+        _uiState.update { state ->
+            if (newQuery.isBlank()) {
+                state.copy(query = newQuery, summary = null, isSearching = false)
+            } else {
+                state.copy(query = newQuery)
+            }
         }
     }
 
     fun clearQuery() {
         _query.value = ""
-        _summary.value = null
-        _isSearching.value = false
+        _uiState.update { it.copy(query = "", summary = null, isSearching = false) }
     }
 
     fun runImmediateSearch(newQuery: String) {
         _query.value = newQuery
         val listId = _selectedListId.value
         if (listId == null || newQuery.isBlank()) {
-            _summary.value = null
+            _uiState.update { it.copy(query = newQuery, summary = null, isSearching = false) }
             return
         }
+        _uiState.update { it.copy(query = newQuery, isSearching = true) }
         viewModelScope.launch {
-            _isSearching.value = true
-            _summary.value = repository.search(newQuery, listId = listId)
-            _isSearching.value = false
+            val result = repository.search(newQuery, listId = listId)
+            _uiState.update { state ->
+                if (state.query == newQuery && _selectedListId.value == listId) {
+                    state.copy(
+                        summary = result,
+                        isSearching = false,
+                        searchRevision = state.searchRevision + 1L
+                    )
+                } else {
+                    state.copy(isSearching = false)
+                }
+            }
         }
     }
 
@@ -148,7 +159,7 @@ class ListSearchViewModel(
     }
 
     fun startVoiceRecognition() {
-        _micPermissionMessage.value = null
+        _uiState.update { it.copy(micPermissionMessage = null) }
         voiceSearchManager.startListening { recognizedText ->
             runImmediateSearch(recognizedText)
         }
@@ -163,15 +174,16 @@ class ListSearchViewModel(
     }
 
     fun onMicPermissionDenied(permanentlyDenied: Boolean) {
-        _micPermissionMessage.value = if (permanentlyDenied) {
+        val msg = if (permanentlyDenied) {
             "Microphone permission is disabled in system settings. Enable it to use Voice Search, or type in the search bar."
         } else {
             "Microphone permission is needed to use Voice Search. You can still type your query in the search bar."
         }
+        _uiState.update { it.copy(micPermissionMessage = msg) }
     }
 
     fun dismissMicPermissionMessage() {
-        _micPermissionMessage.value = null
+        _uiState.update { it.copy(micPermissionMessage = null) }
     }
 
     override fun onCleared() {

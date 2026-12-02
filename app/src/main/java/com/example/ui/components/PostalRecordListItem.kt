@@ -28,20 +28,8 @@ import com.example.domain.model.MatchTier
 import com.example.domain.model.SearchResultItem
 import com.example.domain.model.SearchableField
 import com.example.domain.search.FuzzyMatcher
-import com.example.ui.theme.IndiaPostHighlightBg
-import com.example.ui.theme.IndiaPostRed
-import com.example.ui.theme.IndiaPostRedDeep
-import com.example.ui.theme.IndiaPostRedSoft
-import com.example.ui.theme.IndiaPostYellow
-import com.example.ui.theme.IndiaPostYellowDark
-import com.example.ui.theme.IndiaPostYellowSoft
-import com.example.ui.theme.InkPrimary
-import com.example.ui.theme.InkSecondary
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.OutlineWarm
-import com.example.ui.theme.PaperWhite
-import com.example.ui.theme.StatusGreen
-import com.example.ui.theme.StatusGreenSoft
+import com.example.ui.theme.SortingHelperThemeTokens
 
 @Composable
 fun PostalRecordListItem(
@@ -49,6 +37,7 @@ fun PostalRecordListItem(
     highlightQuery: String,
     modifier: Modifier = Modifier
 ) {
+    val themeColors = SortingHelperThemeTokens.colors
     val record = item.record
     val tokens = remember(highlightQuery) {
         val norm = FuzzyMatcher.normalizeQuery(highlightQuery)
@@ -58,15 +47,14 @@ fun PostalRecordListItem(
             .distinct()
     }
 
-    // Crisp pure-white result block with high-contrast dark ink
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = RoundedCornerShape(10.dp),
-        color = PaperWhite,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, OutlineWarm)
+        color = themeColors.cardBackground,
+        shadowElevation = if (themeColors.isDark) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, themeColors.border)
     ) {
         Column(
             modifier = Modifier
@@ -83,11 +71,11 @@ fun PostalRecordListItem(
                     text = highlightMatches(
                         text = record.villageName.ifBlank { "—" },
                         tokens = if (SearchableField.VILLAGE in item.matchedFields) tokens else emptyList(),
-                        highlightBg = IndiaPostHighlightBg,
-                        highlightFg = InkPrimary
+                        highlightBg = themeColors.highlightBg,
+                        highlightFg = themeColors.highlightFg
                     ),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = InkPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -98,7 +86,7 @@ fun PostalRecordListItem(
                 val pinMatched = SearchableField.PIN_CODE in item.matchedFields
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (pinMatched) IndiaPostYellow else IndiaPostRedSoft
+                    color = if (pinMatched) themeColors.pinMatchedBg else themeColors.pinBadgeBg
                 ) {
                     Text(
                         text = record.pinCode.ifBlank { "------" },
@@ -106,7 +94,7 @@ fun PostalRecordListItem(
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = if (pinMatched) InkPrimary else IndiaPostRedDeep,
+                        color = if (pinMatched) themeColors.pinMatchedFg else themeColors.pinBadgeFg,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
@@ -124,18 +112,24 @@ fun PostalRecordListItem(
                     LabeledPostalLine(
                         label = "Delivery PO",
                         value = record.deliveryPostOffice,
-                        tokens = if (SearchableField.DELIVERY_PO in item.matchedFields) tokens else emptyList()
+                        tokens = if (SearchableField.DELIVERY_PO in item.matchedFields) tokens else emptyList(),
+                        highlightBg = themeColors.highlightBg,
+                        highlightFg = themeColors.highlightFg
                     )
                     LabeledPostalLine(
                         label = "Account Office",
                         value = record.accountOffice,
-                        tokens = if (SearchableField.ACCOUNT_OFFICE in item.matchedFields) tokens else emptyList()
+                        tokens = if (SearchableField.ACCOUNT_OFFICE in item.matchedFields) tokens else emptyList(),
+                        highlightBg = themeColors.highlightBg,
+                        highlightFg = themeColors.highlightFg
                     )
                     // District is displayed clearly, NEVER highlighted or searched
                     LabeledPostalLine(
                         label = "District",
                         value = record.district,
-                        tokens = emptyList()
+                        tokens = emptyList(),
+                        highlightBg = themeColors.highlightBg,
+                        highlightFg = themeColors.highlightFg
                     )
                 }
 
@@ -151,7 +145,9 @@ fun PostalRecordListItem(
 private fun LabeledPostalLine(
     label: String,
     value: String,
-    tokens: List<String>
+    tokens: List<String>,
+    highlightBg: Color,
+    highlightFg: Color
 ) {
     Row(
         modifier = Modifier.padding(vertical = 1.dp),
@@ -160,17 +156,17 @@ private fun LabeledPostalLine(
         Text(
             text = "$label: ",
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = InkSecondary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
             text = highlightMatches(
                 text = value.ifBlank { "—" },
                 tokens = tokens,
-                highlightBg = IndiaPostHighlightBg,
-                highlightFg = InkPrimary
+                highlightBg = highlightBg,
+                highlightFg = highlightFg
             ),
             style = MaterialTheme.typography.bodyMedium,
-            color = InkPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -179,10 +175,11 @@ private fun LabeledPostalLine(
 
 @Composable
 private fun MatchTierPill(tier: MatchTier) {
+    val themeColors = SortingHelperThemeTokens.colors
     val (bg, fg, label) = when (tier) {
-        MatchTier.EXACT -> Triple(StatusGreenSoft, StatusGreen, "Exact")
-        MatchTier.PARTIAL -> Triple(IndiaPostYellowSoft, IndiaPostYellowDark, "Partial")
-        MatchTier.FUZZY -> Triple(IndiaPostRedSoft, IndiaPostRed, "Similar")
+        MatchTier.EXACT -> Triple(themeColors.statusGreenBg, themeColors.statusGreenFg, "Exact")
+        MatchTier.PARTIAL -> Triple(themeColors.partialBadgeBg, themeColors.partialBadgeFg, "Partial")
+        MatchTier.FUZZY -> Triple(themeColors.fuzzyBadgeBg, themeColors.fuzzyBadgeFg, "Similar")
     }
     Surface(
         shape = RoundedCornerShape(6.dp),
