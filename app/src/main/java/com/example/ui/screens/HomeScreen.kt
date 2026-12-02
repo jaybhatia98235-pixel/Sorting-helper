@@ -2,8 +2,11 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +46,6 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -78,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.domain.model.SortingList
 import com.example.ui.components.PostalRecordListItem
@@ -166,6 +174,24 @@ fun HomeScreen(
                         text = stringResource(R.string.app_info_developer_role),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = themeColors.border)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.app_info_version_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.app_info_version_value,
+                            BuildConfig.VERSION_NAME,
+                            BuildConfig.VERSION_CODE
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("app_info_version_details")
                     )
                 }
             },
@@ -285,6 +311,8 @@ fun HomeScreen(
                             )
                         }
 
+                        Spacer(modifier = Modifier.width(8.dp))
+
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
@@ -305,24 +333,18 @@ fun HomeScreen(
                                     Text(
                                         text = "${searchUiState.totalRecordsInDb} Records",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (themeColors.isDark) IndiaPostYellow else MaterialTheme.colorScheme.onSecondary
+                                        color = if (themeColors.isDark) IndiaPostYellow else MaterialTheme.colorScheme.onSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
 
-                            IconButton(
-                                onClick = { showAppInfoDialog = true },
-                                modifier = Modifier.testTag("home_app_info_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
-                                    contentDescription = stringResource(R.string.cd_app_info),
-                                    tint = themeColors.headerContentColor.copy(alpha = 0.92f),
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            AppInfoHeaderButton(
+                                onClick = { showAppInfoDialog = true }
+                            )
                         }
                     }
                 }
@@ -791,5 +813,87 @@ private fun HomeActionTile(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AppInfoHeaderButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val buttonShape = RoundedCornerShape(8.dp)
+    val labelText = stringResource(R.string.action_app_info)
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .testTag("home_app_info_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = buttonShape,
+            color = IndiaPostYellow,
+            border = BorderStroke(1.25.dp, Color.Black),
+            shadowElevation = 3.dp,
+            tonalElevation = 0.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .indication(
+                        interactionSource = interactionSource,
+                        indication = ripple(color = Color.Black)
+                    )
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                AppInfoCircleIcon(modifier = Modifier.size(16.dp))
+                Text(
+                    text = labelText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.Black,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppInfoCircleIcon(modifier: Modifier = Modifier) {
+    Canvas(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.Black)
+    ) {
+        val centerX = size.width * 0.5f
+        val minDim = size.minDimension
+
+        // Dot of lowercase "i"
+        drawCircle(
+            color = Color.White,
+            radius = minDim * 0.095f,
+            center = Offset(x = centerX, y = size.height * 0.27f)
+        )
+
+        // Stem of lowercase "i"
+        val stemWidth = minDim * 0.165f
+        val stemTop = size.height * 0.42f
+        val stemBottom = size.height * 0.77f
+        val corner = CornerRadius(stemWidth * 0.45f, stemWidth * 0.45f)
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(x = centerX - stemWidth / 2f, y = stemTop),
+            size = Size(width = stemWidth, height = stemBottom - stemTop),
+            cornerRadius = corner
+        )
     }
 }

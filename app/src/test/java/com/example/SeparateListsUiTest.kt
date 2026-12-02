@@ -88,19 +88,65 @@ class SeparateListsUiTest {
         composeRule.onNodeWithTag("home_list_tile_1").performClick()
         assertEquals(ratlam, clickedList)
 
-        // Verify small App Info button opens dialog with exact developer credit
-        composeRule.onNodeWithTag("home_app_info_button").assertIsDisplayed().performClick()
+        // Verify updated App Info button stays in header to the right of Records badge and opens dialog
+        val headerBounds = composeRule.onNodeWithTag("home_header_band").getBoundsInRoot()
+        val recordsBounds = composeRule.onNodeWithText("0 Records").getBoundsInRoot()
+        val appInfoNode = composeRule.onNodeWithTag("home_app_info_button").assertIsDisplayed()
+        val appInfoBounds = appInfoNode.getBoundsInRoot()
+        composeRule.onNodeWithText("App Info").assertIsDisplayed()
+        assertTrue(
+            "Expected App Info button (${appInfoBounds.left}) to stay right of Records badge (${recordsBounds.right})",
+            appInfoBounds.left >= recordsBounds.right
+        )
+        assertTrue(
+            "Expected App Info button to remain inside the Home header band",
+            appInfoBounds.top >= headerBounds.top && appInfoBounds.bottom <= headerBounds.bottom
+        )
+
+        appInfoNode.performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("app_info_dialog").assertIsDisplayed()
         composeRule.onNodeWithText("App Developed By").assertIsDisplayed()
         composeRule.onNodeWithText("Nitin Medla").assertIsDisplayed()
         composeRule.onNodeWithText("SA, SRO Ratlam").assertIsDisplayed()
+        composeRule.onNodeWithText("App Version").assertIsDisplayed()
+        composeRule.onNodeWithText("${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})").assertIsDisplayed()
 
         // Close returns cleanly to Home
         composeRule.onNodeWithTag("close_app_info_button").performClick()
         composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodesWithTag("app_info_dialog").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun homeScreen_darkTheme_appInfoButtonRemainsVisibleAndOpensDialog() {
+        composeRule.setContent {
+            SortingHelperTheme(darkTheme = true) {
+                HomeScreen(
+                    searchUiState = SearchUiState(totalRecordsInDb = 42),
+                    isDarkMode = true,
+                    onQueryChange = {},
+                    onClearQuery = {},
+                    onStartVoiceSearch = {},
+                    onStopVoiceSearch = {},
+                    onDismissVoiceOverlay = {},
+                    onMicPermissionDenied = {},
+                    onDismissMicMessage = {},
+                    onOpenSearchScreen = {},
+                    onOpenImportScreen = {},
+                    onOpenManageDataScreen = {},
+                    onOpenBackupRestoreScreen = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("App Info").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_app_info_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("app_info_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("Nitin Medla").assertIsDisplayed()
     }
 
     @Test

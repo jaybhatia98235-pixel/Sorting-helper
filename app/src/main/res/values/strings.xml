@@ -11,10 +11,13 @@
     <string name="action_manage_data">Manage Data</string>
     <string name="action_backup_restore">Backup &amp; Restore</string>
     <string name="action_separate_lists">Separate Lists</string>
+    <string name="action_app_info">App Info</string>
     <string name="cd_app_info">App Info</string>
     <string name="app_info_developed_by">App Developed By</string>
     <string name="app_info_developer_name">Nitin Medla</string>
     <string name="app_info_developer_role">SA, SRO Ratlam</string>
+    <string name="app_info_version_label">App Version</string>
+    <string name="app_info_version_value">%1$s (Build %2$d)</string>
     <string name="empty_db_illustration_desc">Postal sorting shelf illustration</string>
     <string name="theme_toggle_dark_mode">Dark Mode</string>
     <string name="theme_toggle_light_mode">Light Mode</string>
