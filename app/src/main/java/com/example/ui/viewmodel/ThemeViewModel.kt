@@ -16,16 +16,28 @@ class ThemeViewModel(
     private val _isDarkMode = MutableStateFlow(initialDarkMode)
     val isDarkMode: StateFlow<Boolean> = _isDarkMode.asStateFlow()
 
+    @Volatile
+    private var userUpdatedBeforeFirstLoad = false
+
     init {
         viewModelScope.launch {
+            var isFirst = true
             themePreferencesRepository.isDarkMode.collect { persisted ->
-                _isDarkMode.value = persisted
+                if (isFirst) {
+                    isFirst = false
+                    if (!userUpdatedBeforeFirstLoad) {
+                        _isDarkMode.value = persisted
+                    }
+                } else {
+                    _isDarkMode.value = persisted
+                }
             }
         }
     }
 
     fun toggleTheme() {
         val next = !_isDarkMode.value
+        userUpdatedBeforeFirstLoad = true
         _isDarkMode.value = next
         viewModelScope.launch {
             themePreferencesRepository.setDarkMode(next)
@@ -33,6 +45,7 @@ class ThemeViewModel(
     }
 
     fun setDarkMode(enabled: Boolean) {
+        userUpdatedBeforeFirstLoad = true
         _isDarkMode.value = enabled
         viewModelScope.launch {
             themePreferencesRepository.setDarkMode(enabled)

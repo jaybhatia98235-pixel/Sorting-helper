@@ -63,4 +63,7 @@ interface SortingListDao {
 
     @Query("DELETE FROM sorting_lists WHERE id = :listId")
     suspend fun deleteById(listId: Long)
+
+    @Query("DELETE FROM sorting_lists")
+    suspend fun deleteAll()
 }

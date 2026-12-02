@@ -9,14 +9,17 @@ import com.example.data.importexport.BackupRestoreManager
 import com.example.data.repository.PostalRepository
 import com.example.domain.model.BackupFormat
 import com.example.domain.model.RestorePreview
+import com.example.domain.model.SortingList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class BackupRestoreUiState(
+    val selectedExportListId: Long? = null,
     val isBusy: Boolean = false,
     val busyMessage: String = "",
     val restorePreview: RestorePreview? = null,
@@ -33,41 +36,84 @@ class BackupRestoreViewModel(
     val recordCount: StateFlow<Int> = repository.recordCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+    val sortingLists: StateFlow<List<SortingList>> = repository.sortingLists
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _uiState = MutableStateFlow(BackupRestoreUiState())
     val uiState: StateFlow<BackupRestoreUiState> = _uiState.asStateFlow()
 
-    fun exportBackup(uri: Uri, format: BackupFormat) {
-        viewModelScope.launch {
-            _uiState.value = BackupRestoreUiState(
-                isBusy = true,
-                busyMessage = "Exporting ${format.name} backup…"
+    fun selectExportList(listId: Long?) {
+        _uiState.update {
+            it.copy(
+                selectedExportListId = listId,
+                statusMessage = null,
+                isError = false
             )
-            val records = repository.getAllRecordsSnapshot()
-            if (records.isEmpty()) {
-                _uiState.value = BackupRestoreUiState(
-                    statusMessage = "Database is empty. Add or import records before exporting.",
-                    isError = true
+        }
+    }
+
+    fun exportBackup(
+        uri: Uri,
+        format: BackupFormat,
+        listId: Long? = _uiState.value.selectedExportListId
+    ) {
+        viewModelScope.launch {
+            val selectedScopeId = listId
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    busyMessage = "Exporting ${format.name} backup…",
+                    statusMessage = null,
+                    isError = false
                 )
+            }
+            val listGroups = repository.getSortingListsBackupSnapshot(selectedScopeId)
+            if (listGroups.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        busyMessage = "",
+                        statusMessage = if (selectedScopeId != null) {
+                            "Selected sorting list has no records to export."
+                        } else {
+                            "Database is empty. Add or import records before exporting."
+                        },
+                        isError = true
+                    )
+                }
                 return@launch
             }
 
             val result = when (format) {
-                BackupFormat.JSON -> backupRestoreManager.exportJson(uri, records)
-                BackupFormat.CSV -> backupRestoreManager.exportCsv(uri, records)
+                BackupFormat.JSON -> backupRestoreManager.exportJson(uri, listGroups)
+                BackupFormat.CSV -> backupRestoreManager.exportCsv(uri, listGroups)
             }
 
             result.fold(
-                onSuccess = { count ->
-                    _uiState.value = BackupRestoreUiState(
-                        statusMessage = "Successfully exported $count records to ${format.name}.",
-                        isError = false
-                    )
+                onSuccess = { (exportedListCount, exportedRecordCount) ->
+                    val message = if (exportedListCount == 1) {
+                        "Successfully exported $exportedRecordCount records from \"${listGroups.first().list.name}\" to ${format.name}."
+                    } else {
+                        "Successfully exported $exportedRecordCount records across $exportedListCount sorting lists to ${format.name}."
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isBusy = false,
+                            busyMessage = "",
+                            statusMessage = message,
+                            isError = false
+                        )
+                    }
                 },
                 onFailure = { error ->
-                    _uiState.value = BackupRestoreUiState(
-                        statusMessage = error.localizedMessage ?: "Export failed.",
-                        isError = true
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isBusy = false,
+                            busyMessage = "",
+                            statusMessage = error.localizedMessage ?: "Export failed.",
+                            isError = true
+                        )
+                    }
                 }
             )
         }
@@ -76,22 +122,38 @@ class BackupRestoreViewModel(
     fun inspectRestoreUri(uri: Uri) {
         val fileName = resolveFileName(uri)
         viewModelScope.launch {
-            _uiState.value = BackupRestoreUiState(
-                isBusy = true,
-                busyMessage = "Validating \"$fileName\"…"
-            )
-            val existingKeys = repository.getExistingDedupKeys()
-            val result = backupRestoreManager.inspectBackupFile(uri, fileName, existingKeys)
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    busyMessage = "Validating \"$fileName\"…",
+                    statusMessage = null,
+                    isError = false
+                )
+            }
+            val existingKeysByListName = repository.getExistingDedupKeysByListName()
+            val result = backupRestoreManager.inspectBackupFile(uri, fileName, existingKeysByListName)
 
             result.fold(
                 onSuccess = { preview ->
-                    _uiState.value = BackupRestoreUiState(restorePreview = preview)
+                    _uiState.update {
+                        it.copy(
+                            isBusy = false,
+                            busyMessage = "",
+                            restorePreview = preview,
+                            statusMessage = null,
+                            isError = false
+                        )
+                    }
                 },
                 onFailure = { error ->
-                    _uiState.value = BackupRestoreUiState(
-                        statusMessage = error.localizedMessage ?: "Invalid backup file.",
-                        isError = true
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isBusy = false,
+                            busyMessage = "",
+                            statusMessage = error.localizedMessage ?: "Invalid backup file.",
+                            isError = true
+                        )
+                    }
                 }
             )
         }
@@ -100,19 +162,28 @@ class BackupRestoreViewModel(
     fun confirmRestoreMerge() {
         val preview = _uiState.value.restorePreview ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isBusy = true, busyMessage = "Merging backup records…")
+            _uiState.update { it.copy(isBusy = true, busyMessage = "Merging list-wise backup records…") }
             try {
-                val summary = repository.mergeRecords(preview.parsedRecords)
-                _uiState.value = BackupRestoreUiState(
-                    statusMessage = "Restore complete: added ${summary.addedCount} new records, skipped ${summary.skippedDuplicateCount} duplicates.",
-                    isError = false
-                )
+                val summary = repository.mergeListGroups(preview.listGroups)
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        busyMessage = "",
+                        restorePreview = null,
+                        statusMessage = "Restore complete: added ${summary.addedCount} new records across ${preview.listGroups.size} sorting list(s), skipped ${summary.skippedDuplicateCount} duplicates.",
+                        isError = false
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState(
-                    restorePreview = preview,
-                    statusMessage = "Restore failed: ${e.localizedMessage ?: "Database error"}",
-                    isError = true
-                )
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        busyMessage = "",
+                        restorePreview = preview,
+                        statusMessage = "Restore failed: ${e.localizedMessage ?: "Database error"}",
+                        isError = true
+                    )
+                }
             }
         }
     }
@@ -120,29 +191,38 @@ class BackupRestoreViewModel(
     fun confirmRestoreReplace() {
         val preview = _uiState.value.restorePreview ?: return
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isBusy = true, busyMessage = "Replacing existing database…")
+            _uiState.update { it.copy(isBusy = true, busyMessage = "Restoring sorting lists…") }
             try {
-                val count = repository.replaceWithRecords(preview.parsedRecords)
-                _uiState.value = BackupRestoreUiState(
-                    statusMessage = "Database restored with $count records from \"${preview.fileName}\".",
-                    isError = false
-                )
+                val (listCount, recordCount) = repository.replaceWithListGroups(preview.listGroups)
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        busyMessage = "",
+                        restorePreview = null,
+                        statusMessage = "Database restored with $recordCount records across $listCount sorting list(s) from \"${preview.fileName}\".",
+                        isError = false
+                    )
+                }
             } catch (e: Exception) {
-                _uiState.value = BackupRestoreUiState(
-                    restorePreview = preview,
-                    statusMessage = "Restore failed: ${e.localizedMessage ?: "Database error"}",
-                    isError = true
-                )
+                _uiState.update {
+                    it.copy(
+                        isBusy = false,
+                        busyMessage = "",
+                        restorePreview = preview,
+                        statusMessage = "Restore failed: ${e.localizedMessage ?: "Database error"}",
+                        isError = true
+                    )
+                }
             }
         }
     }
 
     fun dismissRestorePreview() {
-        _uiState.value = _uiState.value.copy(restorePreview = null)
+        _uiState.update { it.copy(restorePreview = null) }
     }
 
     fun clearStatusMessage() {
-        _uiState.value = _uiState.value.copy(statusMessage = null, isError = false)
+        _uiState.update { it.copy(statusMessage = null, isError = false) }
     }
 
     private fun resolveFileName(uri: Uri): String {

@@ -2,11 +2,14 @@ package com.example.data.importexport
 
 import android.content.Context
 import android.net.Uri
+import com.example.data.repository.SortingListBackupData
 import com.example.domain.model.BackupFormat
 import com.example.domain.model.BackupPayload
 import com.example.domain.model.BackupRecordDto
+import com.example.domain.model.BackupSortingListDto
 import com.example.domain.model.PostalRecord
 import com.example.domain.model.RestorePreview
+import com.example.domain.model.RestoredSortingListGroup
 import com.example.domain.normalizer.DedupKey
 import com.example.domain.normalizer.PostalNormalizer
 import kotlinx.coroutines.Dispatchers
@@ -26,18 +29,33 @@ class BackupRestoreManager(private val context: Context) {
         encodeDefaults = true
     }
 
-    suspend fun exportJson(uri: Uri, records: List<PostalRecord>): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun exportJson(
+        uri: Uri,
+        listGroups: List<SortingListBackupData>
+    ): Result<Pair<Int, Int>> = withContext(Dispatchers.IO) {
         try {
+            val nonEmptyGroups = listGroups.filter { it.records.isNotEmpty() }
+            val totalRecords = nonEmptyGroups.sumOf { it.records.size }
             val payload = BackupPayload(
+                schemaVersion = 2,
                 exportedAtEpochMs = System.currentTimeMillis(),
-                recordCount = records.size,
-                records = records.map {
-                    BackupRecordDto(
-                        villageName = it.villageName,
-                        deliveryPostOffice = it.deliveryPostOffice,
-                        accountOffice = it.accountOffice,
-                        district = it.district,
-                        pinCode = it.pinCode
+                listCount = nonEmptyGroups.size,
+                recordCount = totalRecords,
+                sortingLists = nonEmptyGroups.map { group ->
+                    BackupSortingListDto(
+                        name = group.list.name,
+                        createdAtEpochMs = group.list.createdAt,
+                        updatedAtEpochMs = group.list.updatedAt,
+                        recordCount = group.records.size,
+                        records = group.records.map {
+                            BackupRecordDto(
+                                villageName = it.villageName,
+                                deliveryPostOffice = it.deliveryPostOffice,
+                                accountOffice = it.accountOffice,
+                                district = it.district,
+                                pinCode = it.pinCode
+                            )
+                        }
                     )
                 }
             )
@@ -48,34 +66,42 @@ class BackupRestoreManager(private val context: Context) {
                     writer.write(json.encodeToString(BackupPayload.serializer(), payload))
                 }
             }
-            Result.success(records.size)
+            Result.success(nonEmptyGroups.size to totalRecords)
         } catch (e: Exception) {
             Result.failure(IllegalStateException("JSON backup failed: ${e.localizedMessage ?: "Unknown error"}"))
         }
     }
 
-    suspend fun exportCsv(uri: Uri, records: List<PostalRecord>): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun exportCsv(
+        uri: Uri,
+        listGroups: List<SortingListBackupData>
+    ): Result<Pair<Int, Int>> = withContext(Dispatchers.IO) {
         try {
+            val nonEmptyGroups = listGroups.filter { it.records.isNotEmpty() }
+            val totalRecords = nonEmptyGroups.sumOf { it.records.size }
             val outputStream = context.contentResolver.openOutputStream(uri)
                 ?: return@withContext Result.failure(IllegalStateException("Unable to open destination file for CSV export."))
             outputStream.use { out ->
                 BufferedWriter(OutputStreamWriter(out, StandardCharsets.UTF_8)).use { writer ->
-                    writer.write("Village Name,Delivery Post Office,Account Office,District,PIN Code")
+                    writer.write("Sorting List,Village Name,Delivery Post Office,Account Office,District,PIN Code")
                     writer.newLine()
-                    for (record in records) {
-                        val row = listOf(
-                            csvEscape(record.villageName),
-                            csvEscape(record.deliveryPostOffice),
-                            csvEscape(record.accountOffice),
-                            csvEscape(record.district),
-                            csvEscape(record.pinCode)
-                        ).joinToString(",")
-                        writer.write(row)
-                        writer.newLine()
+                    for (group in nonEmptyGroups) {
+                        for (record in group.records) {
+                            val row = listOf(
+                                csvEscape(group.list.name),
+                                csvEscape(record.villageName),
+                                csvEscape(record.deliveryPostOffice),
+                                csvEscape(record.accountOffice),
+                                csvEscape(record.district),
+                                csvEscape(record.pinCode)
+                            ).joinToString(",")
+                            writer.write(row)
+                            writer.newLine()
+                        }
                     }
                 }
             }
-            Result.success(records.size)
+            Result.success(nonEmptyGroups.size to totalRecords)
         } catch (e: Exception) {
             Result.failure(IllegalStateException("CSV backup failed: ${e.localizedMessage ?: "Unknown error"}"))
         }
@@ -84,7 +110,7 @@ class BackupRestoreManager(private val context: Context) {
     suspend fun inspectBackupFile(
         uri: Uri,
         fileName: String,
-        existingDbKeys: Set<DedupKey>
+        existingKeysByListName: Map<String, Set<DedupKey>>
     ): Result<RestorePreview> = withContext(Dispatchers.IO) {
         try {
             val inputStream = context.contentResolver.openInputStream(uri)
@@ -102,44 +128,77 @@ class BackupRestoreManager(private val context: Context) {
                 rawContent.startsWith("{") || rawContent.startsWith("[")
 
             val format = if (isJson) BackupFormat.JSON else BackupFormat.CSV
+            val fallbackListName = deriveFallbackListName(fileName)
 
-            val (rawRecords, skippedInvalid) = if (format == BackupFormat.JSON) {
-                parseJsonBackup(rawContent)
+            val (rawGroups, skippedInvalid) = if (format == BackupFormat.JSON) {
+                parseJsonBackup(rawContent, fallbackListName)
             } else {
-                parseCsvBackup(rawContent)
+                parseCsvBackup(rawContent, fallbackListName)
             }
 
-            if (rawRecords.isEmpty()) {
+            if (rawGroups.isEmpty() || rawGroups.all { it.second.isEmpty() }) {
                 return@withContext Result.failure(
                     IllegalArgumentException("No valid postal records found in this ${format.name} backup.")
                 )
             }
 
-            val seenInFile = HashSet<DedupKey>()
-            val uniqueParsed = mutableListOf<PostalRecord>()
+            // Merge duplicate list names case-insensitively while preserving order, and dedup records per list
+            val normalizedGroups = LinkedHashMap<String, Pair<String, MutableList<PostalRecord>>>()
+            val seenPerList = HashMap<String, HashSet<DedupKey>>()
             var duplicateInFile = 0
-            var duplicateInDb = 0
 
-            for (record in rawRecords) {
-                val normalized = PostalNormalizer.normalizeRecord(record)
-                val key = PostalNormalizer.dedupKey(normalized)
-                if (!seenInFile.add(key)) {
-                    duplicateInFile++
-                } else {
-                    uniqueParsed.add(normalized)
-                    if (key in existingDbKeys) {
-                        duplicateInDb++
+            for ((rawListName, records) in rawGroups) {
+                val cleanListName = PostalNormalizer.cleanDisplayText(rawListName)
+                    .ifBlank { fallbackListName }
+                val listKey = cleanListName.lowercase()
+                val bucket = normalizedGroups.getOrPut(listKey) { cleanListName to mutableListOf() }
+                val seenInThisList = seenPerList.getOrPut(listKey) { HashSet() }
+
+                for (record in records) {
+                    val normalized = PostalNormalizer.normalizeRecord(record)
+                    val dedupKey = PostalNormalizer.dedupKey(normalized)
+                    if (!seenInThisList.add(dedupKey)) {
+                        duplicateInFile++
+                    } else {
+                        bucket.second.add(normalized)
                     }
                 }
+            }
+
+            val listGroups = mutableListOf<RestoredSortingListGroup>()
+            val allUniqueParsed = mutableListOf<PostalRecord>()
+            var totalDuplicateInDb = 0
+
+            for ((listKey, pair) in normalizedGroups) {
+                val (displayName, records) = pair
+                if (records.isEmpty()) continue
+                val existingInList = existingKeysByListName[listKey].orEmpty()
+                var dupInListDb = 0
+                for (record in records) {
+                    if (PostalNormalizer.dedupKey(record) in existingInList) {
+                        dupInListDb++
+                    }
+                }
+                totalDuplicateInDb += dupInListDb
+                allUniqueParsed.addAll(records)
+                listGroups.add(
+                    RestoredSortingListGroup(
+                        listName = displayName,
+                        records = records,
+                        newCount = records.size - dupInListDb,
+                        duplicateInDbCount = dupInListDb
+                    )
+                )
             }
 
             Result.success(
                 RestorePreview(
                     fileName = fileName,
                     format = format,
-                    parsedRecords = uniqueParsed,
-                    uniqueNewCount = uniqueParsed.size - duplicateInDb,
-                    duplicateInDbCount = duplicateInDb,
+                    listGroups = listGroups,
+                    parsedRecords = allUniqueParsed,
+                    uniqueNewCount = allUniqueParsed.size - totalDuplicateInDb,
+                    duplicateInDbCount = totalDuplicateInDb,
                     duplicateInFileCount = duplicateInFile,
                     invalidRowsSkipped = skippedInvalid
                 )
@@ -151,15 +210,66 @@ class BackupRestoreManager(private val context: Context) {
         }
     }
 
-    private fun parseJsonBackup(content: String): Pair<List<PostalRecord>, Int> {
-        val dtos = if (content.startsWith("[")) {
-            json.decodeFromString<List<BackupRecordDto>>(content)
-        } else {
-            json.decodeFromString<BackupPayload>(content).records
+    private fun parseJsonBackup(
+        content: String,
+        fallbackListName: String
+    ): Pair<List<Pair<String, List<PostalRecord>>>, Int> {
+        var invalid = 0
+
+        if (content.startsWith("[")) {
+            val dtos = json.decodeFromString<List<BackupRecordDto>>(content)
+            val grouped = groupDtosByListName(dtos, fallbackListName) { invalid++ }
+            return grouped to invalid
         }
 
+        val payload = json.decodeFromString<BackupPayload>(content)
+        if (payload.sortingLists.isNotEmpty()) {
+            val groups = payload.sortingLists.mapNotNull { listDto ->
+                val listName = PostalNormalizer.cleanDisplayText(listDto.name)
+                    .ifBlank { fallbackListName }
+                val valid = validateAndNormalizeDtos(listDto.records) { invalid++ }
+                if (valid.isEmpty()) null else listName to valid
+            }
+            return groups to invalid
+        }
+
+        val grouped = groupDtosByListName(payload.records, fallbackListName) { invalid++ }
+        return grouped to invalid
+    }
+
+    private fun groupDtosByListName(
+        dtos: List<BackupRecordDto>,
+        fallbackListName: String,
+        onInvalid: () -> Unit
+    ): List<Pair<String, List<PostalRecord>>> {
+        val grouped = LinkedHashMap<String, Pair<String, MutableList<PostalRecord>>>()
+        for (dto in dtos) {
+            val normalized = PostalNormalizer.normalizeRecord(
+                PostalRecord(
+                    villageName = dto.villageName,
+                    deliveryPostOffice = dto.deliveryPostOffice,
+                    accountOffice = dto.accountOffice,
+                    district = dto.district,
+                    pinCode = dto.pinCode
+                )
+            )
+            if (isMinimallyValid(normalized)) {
+                val listName = PostalNormalizer.cleanDisplayText(dto.listName)
+                    .ifBlank { fallbackListName }
+                val bucket = grouped.getOrPut(listName.lowercase()) { listName to mutableListOf() }
+                bucket.second.add(normalized)
+            } else {
+                onInvalid()
+            }
+        }
+        return grouped.values.toList()
+    }
+
+    private fun validateAndNormalizeDtos(
+        dtos: List<BackupRecordDto>,
+        onInvalid: () -> Unit
+    ): List<PostalRecord> {
         val valid = mutableListOf<PostalRecord>()
-        var invalid = 0
         for (dto in dtos) {
             val normalized = PostalNormalizer.normalizeRecord(
                 PostalRecord(
@@ -173,22 +283,33 @@ class BackupRestoreManager(private val context: Context) {
             if (isMinimallyValid(normalized)) {
                 valid.add(normalized)
             } else {
-                invalid++
+                onInvalid()
             }
         }
-        return valid to invalid
+        return valid
     }
 
-    private fun parseCsvBackup(content: String): Pair<List<PostalRecord>, Int> {
+    private fun parseCsvBackup(
+        content: String,
+        fallbackListName: String
+    ): Pair<List<Pair<String, List<PostalRecord>>>, Int> {
         val lines = parseCsvRecords(content)
-        if (lines.isEmpty()) return emptyList<PostalRecord>() to 0
+        if (lines.isEmpty()) return emptyList<Pair<String, List<PostalRecord>>>() to 0
 
-        val headerMap = PostalTextRecordParser.detectHeaderMapping(lines.first())
+        val headerCells = lines.first()
+        val headerMap = PostalTextRecordParser.detectHeaderMapping(headerCells)
             ?: throw IllegalArgumentException(
                 "Invalid CSV header. Expected columns: Village Name, Delivery Post Office, Account Office, District, PIN Code."
             )
 
-        val valid = mutableListOf<PostalRecord>()
+        val listNameColIndex = headerCells.indexOfFirst { cell ->
+            val norm = PostalNormalizer.cleanDisplayText(cell)
+                .lowercase()
+                .replace(Regex("""[^a-z0-9]"""), "")
+            norm in setOf("sortinglist", "sortinglistname", "listname", "list")
+        }.takeIf { it >= 0 }
+
+        val grouped = LinkedHashMap<String, Pair<String, MutableList<PostalRecord>>>()
         var invalid = 0
         for (row in lines.drop(1)) {
             if (row.all { it.isBlank() }) continue
@@ -220,12 +341,28 @@ class BackupRestoreManager(private val context: Context) {
                 )
             )
             if (isMinimallyValid(record)) {
-                valid.add(record)
+                val rawListName = listNameColIndex?.let { row.getOrNull(it) }.orEmpty()
+                val listName = PostalNormalizer.cleanDisplayText(rawListName)
+                    .ifBlank { fallbackListName }
+                val bucket = grouped.getOrPut(listName.lowercase()) { listName to mutableListOf() }
+                bucket.second.add(record)
             } else {
                 invalid++
             }
         }
-        return valid to invalid
+        return grouped.values.toList() to invalid
+    }
+
+    private fun deriveFallbackListName(fileName: String): String {
+        val base = fileName.substringBeforeLast('.').trim()
+        if (base.isBlank() || base.startsWith("sorting_helper", ignoreCase = true)) {
+            return "Restored Sorting List"
+        }
+        val cleaned = base
+            .replace(Regex("""_backup_\d{8}_\d{4}$""", RegexOption.IGNORE_CASE), "")
+            .replace('_', ' ')
+            .trim()
+        return PostalNormalizer.cleanDisplayText(cleaned).ifBlank { "Restored Sorting List" }
     }
 
     private fun isMinimallyValid(record: PostalRecord): Boolean {

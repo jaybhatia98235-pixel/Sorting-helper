@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -71,7 +72,7 @@ class ThemeFeatureTest {
     @Test
     fun homeScreen_placesThemeTogglePillOnQuickActionsRowExtremeRight_outsideHeaderAndBottomBar() {
         composeRule.setContent {
-            val viewModel = ThemeViewModel(appContainer.themePreferencesRepository)
+            val viewModel = remember { ThemeViewModel(appContainer.themePreferencesRepository) }
             val isDark by viewModel.isDarkMode.collectAsStateWithLifecycle()
             SortingHelperTheme(darkTheme = isDark) {
                 SortingHelperNavHost(
@@ -114,7 +115,7 @@ class ThemeFeatureTest {
         var observedBorder = Color.Unspecified
 
         composeRule.setContent {
-            val viewModel = ThemeViewModel(appContainer.themePreferencesRepository)
+            val viewModel = remember { ThemeViewModel(appContainer.themePreferencesRepository) }
             val isDark by viewModel.isDarkMode.collectAsStateWithLifecycle()
             SortingHelperTheme(darkTheme = isDark) {
                 observedBackground = MaterialTheme.colorScheme.background

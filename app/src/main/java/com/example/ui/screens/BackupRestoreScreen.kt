@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,6 +33,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,9 +55,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.model.BackupFormat
+import com.example.domain.model.SortingList
 import com.example.ui.components.SortingHelperTopAppBar
 import com.example.ui.theme.SortingHelperThemeTokens
 import com.example.ui.viewmodel.BackupRestoreUiState
@@ -61,11 +66,13 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BackupRestoreScreen(
     recordCount: Int,
+    sortingLists: List<SortingList> = emptyList(),
     uiState: BackupRestoreUiState,
+    onSelectExportList: (Long?) -> Unit = {},
     onExportJson: (Uri) -> Unit,
     onExportCsv: (Uri) -> Unit,
     onSelectRestoreFile: (Uri) -> Unit,
@@ -99,6 +106,22 @@ fun BackupRestoreScreen(
         SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
     }
 
+    val selectedList = remember(sortingLists, uiState.selectedExportListId) {
+        uiState.selectedExportListId?.let { id -> sortingLists.firstOrNull { it.id == id } }
+    }
+    val effectiveExportCount = selectedList?.recordCount ?: recordCount
+    val suggestedBaseName = remember(selectedList, timestamp) {
+        if (selectedList != null) {
+            val safe = selectedList.name
+                .replace(Regex("""[^A-Za-z0-9._-]+"""), "_")
+                .trim('_')
+                .ifBlank { "sorting_list" }
+            "${safe}_backup_$timestamp"
+        } else {
+            "sorting_helper_lists_backup_$timestamp"
+        }
+    }
+
     val themeColors = SortingHelperThemeTokens.colors
     val preview = uiState.restorePreview
     if (showReplaceDialog && preview != null) {
@@ -108,7 +131,7 @@ fun BackupRestoreScreen(
             title = { Text("Replace Existing Database?") },
             text = {
                 Text(
-                    "This will permanently delete all $recordCount existing record(s) and replace them with ${preview.parsedRecords.size} record(s) from \"${preview.fileName}\"."
+                    "This will permanently delete all $recordCount existing record(s) and replace them with ${preview.parsedRecords.size} record(s) across ${preview.listGroups.size} sorting list(s) from \"${preview.fileName}\"."
                 )
             },
             confirmButton = {
@@ -228,7 +251,8 @@ fun BackupRestoreScreen(
                                 MaterialTheme.colorScheme.secondaryContainer
                             }
                         ),
-                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary)
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary),
+                        modifier = Modifier.testTag("restore_preview_card")
                     ) {
                         Column(
                             modifier = Modifier
@@ -255,14 +279,33 @@ fun BackupRestoreScreen(
                                 }
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                            PreviewStatRow("Sorting Lists in File", "${preview.listGroups.size}")
                             PreviewStatRow("Valid Records in File", "${preview.parsedRecords.size}")
                             PreviewStatRow("New Unique Records", "${preview.uniqueNewCount}")
-                            PreviewStatRow("Exact Duplicates in DB", "${preview.duplicateInDbCount}")
+                            PreviewStatRow("Duplicates in Matching Lists", "${preview.duplicateInDbCount}")
                             if (preview.duplicateInFileCount > 0) {
                                 PreviewStatRow("Duplicates Inside File", "${preview.duplicateInFileCount}")
                             }
                             if (preview.invalidRowsSkipped > 0) {
                                 PreviewStatRow("Invalid Rows Skipped", "${preview.invalidRowsSkipped}")
+                            }
+                            if (preview.listGroups.isNotEmpty()) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                                Text(
+                                    text = "Included Sorting Lists:",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (themeColors.isDark) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    }
+                                )
+                                preview.listGroups.forEach { group ->
+                                    PreviewStatRow(
+                                        label = "• ${group.listName}",
+                                        value = "${group.records.size} (${group.newCount} new)"
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
@@ -275,6 +318,7 @@ fun BackupRestoreScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
+                                        .testTag("restore_replace_all_button")
                                 ) {
                                     Text("Replace All")
                                 }
@@ -285,6 +329,7 @@ fun BackupRestoreScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
+                                        .testTag("restore_merge_new_button")
                                 ) {
                                     Text("Merge New")
                                 }
@@ -324,7 +369,70 @@ fun BackupRestoreScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "$recordCount local postal record(s) ready to export",
+                                    text = if (sortingLists.isNotEmpty()) {
+                                        "$recordCount local record(s) across ${sortingLists.size} sorting list(s)"
+                                    } else {
+                                        "$recordCount local postal record(s) ready to export"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        if (sortingLists.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Select Sorting List to Back Up",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilterChip(
+                                        selected = selectedList == null,
+                                        onClick = { onSelectExportList(null) },
+                                        label = {
+                                            Text(
+                                                text = "All Lists (${sortingLists.size})",
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        modifier = Modifier.testTag("backup_scope_all")
+                                    )
+                                    sortingLists.forEach { list ->
+                                        FilterChip(
+                                            selected = selectedList?.id == list.id,
+                                            onClick = { onSelectExportList(list.id) },
+                                            label = {
+                                                Text(
+                                                    text = "${list.name} (${list.recordCount})",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            ),
+                                            modifier = Modifier.testTag("backup_scope_list_${list.id}")
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = if (selectedList == null) {
+                                        "Each uploaded sorting list is backed up separately inside the file instead of merging into one list."
+                                    } else {
+                                        "Backs up only records belonging to \"${selectedList.name}\" (${selectedList.recordCount} records)."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -336,8 +444,8 @@ fun BackupRestoreScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { jsonExportLauncher.launch("sorting_helper_backup_$timestamp.json") },
-                                enabled = !uiState.isBusy && recordCount > 0,
+                                onClick = { jsonExportLauncher.launch("$suggestedBaseName.json") },
+                                enabled = !uiState.isBusy && effectiveExportCount > 0,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 modifier = Modifier
                                     .weight(1f)
@@ -347,8 +455,8 @@ fun BackupRestoreScreen(
                                 Text("Export JSON")
                             }
                             OutlinedButton(
-                                onClick = { csvExportLauncher.launch("sorting_helper_backup_$timestamp.csv") },
-                                enabled = !uiState.isBusy && recordCount > 0,
+                                onClick = { csvExportLauncher.launch("$suggestedBaseName.csv") },
+                                enabled = !uiState.isBusy && effectiveExportCount > 0,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -385,7 +493,7 @@ fun BackupRestoreScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Validates JSON or CSV files, detects duplicates, and previews before saving.",
+                                    text = "Restores sorting lists and records from JSON or CSV files with duplicate detection.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -438,8 +546,12 @@ private fun PreviewStatRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = rowColor
+            color = rowColor,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),

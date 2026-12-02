@@ -301,10 +301,13 @@ fun SortingHelperNavHost(
 
         composable<Route.BackupRestore> {
             val count by backupRestoreViewModel.recordCount.collectAsStateWithLifecycle()
+            val lists by backupRestoreViewModel.sortingLists.collectAsStateWithLifecycle()
             val uiState by backupRestoreViewModel.uiState.collectAsStateWithLifecycle()
             BackupRestoreScreen(
                 recordCount = count,
+                sortingLists = lists,
                 uiState = uiState,
+                onSelectExportList = backupRestoreViewModel::selectExportList,
                 onExportJson = { uri -> backupRestoreViewModel.exportBackup(uri, BackupFormat.JSON) },
                 onExportCsv = { uri -> backupRestoreViewModel.exportBackup(uri, BackupFormat.CSV) },
                 onSelectRestoreFile = backupRestoreViewModel::inspectRestoreUri,

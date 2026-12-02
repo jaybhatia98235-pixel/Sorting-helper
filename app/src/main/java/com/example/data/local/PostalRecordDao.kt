@@ -37,6 +37,9 @@ interface PostalRecordDao {
     @Query("SELECT * FROM postal_records ORDER BY villageNorm ASC, pinCodeNorm ASC")
     suspend fun getAllRecordsList(): List<PostalRecordEntity>
 
+    @Query("SELECT * FROM postal_records WHERE listId = :listId ORDER BY villageNorm ASC, pinCodeNorm ASC")
+    suspend fun getRecordsByList(listId: Long): List<PostalRecordEntity>
+
     @Query("SELECT * FROM postal_records WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): PostalRecordEntity?
 

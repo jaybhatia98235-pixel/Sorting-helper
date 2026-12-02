@@ -50,16 +50,28 @@ data class BackupRecordDto(
     val deliveryPostOffice: String,
     val accountOffice: String,
     val district: String,
-    val pinCode: String
+    val pinCode: String,
+    val listName: String = ""
+)
+
+@Serializable
+data class BackupSortingListDto(
+    val name: String,
+    val createdAtEpochMs: Long = 0L,
+    val updatedAtEpochMs: Long = 0L,
+    val recordCount: Int = 0,
+    val records: List<BackupRecordDto> = emptyList()
 )
 
 @Serializable
 data class BackupPayload(
     val app: String = "Sorting Helper",
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAtEpochMs: Long,
+    val listCount: Int = 0,
     val recordCount: Int,
-    val records: List<BackupRecordDto>
+    val sortingLists: List<BackupSortingListDto> = emptyList(),
+    val records: List<BackupRecordDto> = emptyList()
 )
 
 enum class BackupFormat {
@@ -67,9 +79,17 @@ enum class BackupFormat {
     CSV
 }
 
+data class RestoredSortingListGroup(
+    val listName: String,
+    val records: List<PostalRecord>,
+    val newCount: Int,
+    val duplicateInDbCount: Int
+)
+
 data class RestorePreview(
     val fileName: String,
     val format: BackupFormat,
+    val listGroups: List<RestoredSortingListGroup>,
     val parsedRecords: List<PostalRecord>,
     val uniqueNewCount: Int,
     val duplicateInDbCount: Int,

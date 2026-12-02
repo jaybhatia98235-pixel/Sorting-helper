@@ -7,6 +7,7 @@ import com.example.data.local.SortingListEntity
 import com.example.domain.model.ImportedRecordDraft
 import com.example.domain.model.MergeSaveSummary
 import com.example.domain.model.PostalRecord
+import com.example.domain.model.RestoredSortingListGroup
 import com.example.domain.model.SearchQuerySummary
 import com.example.domain.model.SortingList
 import com.example.domain.normalizer.DedupKey
@@ -16,6 +17,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+
+data class SortingListBackupData(
+    val list: SortingList,
+    val records: List<PostalRecord>
+)
 
 class PostalRepository(
     private val dao: PostalRecordDao,
@@ -71,6 +77,32 @@ class PostalRepository(
                 pinCodeNorm = tuple.pinCodeNorm
             )
         }
+    }
+
+    suspend fun getSortingListsBackupSnapshot(listId: Long? = null): List<SortingListBackupData> =
+        withContext(Dispatchers.IO) {
+            val lists = listDao.getAllListsWithCounts()
+                .let { all -> if (listId != null) all.filter { it.id == listId } else all }
+            lists.mapNotNull { row ->
+                val records = dao.getRecordsByList(row.id).map { it.toDomain() }
+                if (records.isEmpty()) {
+                    null
+                } else {
+                    SortingListBackupData(
+                        list = row.toDomain(),
+                        records = records
+                    )
+                }
+            }
+        }
+
+    suspend fun getExistingDedupKeysByListName(): Map<String, Set<DedupKey>> = withContext(Dispatchers.IO) {
+        val lists = listDao.getAllListsWithCounts()
+        val result = HashMap<String, Set<DedupKey>>(lists.size)
+        for (list in lists) {
+            result[list.name.trim().lowercase()] = getExistingDedupKeysForList(list.id)
+        }
+        result
     }
 
     suspend fun createSortingList(name: String): Result<Long> = withContext(Dispatchers.IO) {
@@ -259,6 +291,64 @@ class PostalRepository(
             totalInDatabase = listTotal
         )
     }
+
+    suspend fun mergeListGroups(groups: List<RestoredSortingListGroup>): MergeSaveSummary =
+        withContext(Dispatchers.IO) {
+            var totalAdded = 0
+            var totalSkipped = 0
+            for (group in groups) {
+                if (group.records.isEmpty()) continue
+                val cleanName = PostalNormalizer.cleanDisplayText(group.listName)
+                    .ifBlank { "Restored Sorting List" }
+                val targetListId = listDao.findByNameIgnoreCase(cleanName)?.id
+                    ?: createSortingList(cleanName).getOrThrow()
+                val summary = mergeRecordsIntoList(targetListId, group.records)
+                totalAdded += summary.addedCount
+                totalSkipped += summary.skippedDuplicateCount
+            }
+            MergeSaveSummary(
+                addedCount = totalAdded,
+                skippedDuplicateCount = totalSkipped,
+                totalInDatabase = dao.getCount()
+            )
+        }
+
+    suspend fun replaceWithListGroups(groups: List<RestoredSortingListGroup>): Pair<Int, Int> =
+        withContext(Dispatchers.IO) {
+            dao.deleteAll()
+            listDao.deleteAll()
+
+            val groupedByName = LinkedHashMap<String, Pair<String, MutableList<PostalRecord>>>()
+            for (group in groups) {
+                if (group.records.isEmpty()) continue
+                val cleanName = PostalNormalizer.cleanDisplayText(group.listName)
+                    .ifBlank { "Restored Sorting List" }
+                val key = cleanName.lowercase()
+                val bucket = groupedByName.getOrPut(key) { cleanName to mutableListOf() }
+                bucket.second.addAll(group.records)
+            }
+
+            var listCount = 0
+            var totalInserted = 0
+            val now = System.currentTimeMillis()
+            for ((displayName, records) in groupedByName.values) {
+                val newListId = listDao.insert(
+                    SortingListEntity(
+                        name = displayName,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+                val entities = recordsToUniqueEntities(records, listId = newListId)
+                var insertedForList = 0
+                for (chunk in entities.chunked(500)) {
+                    insertedForList += dao.insertAllIgnore(chunk).count { it > 0L }
+                }
+                listCount++
+                totalInserted += insertedForList
+            }
+            listCount to totalInserted
+        }
 
     private suspend fun ensureDefaultListId(): Long {
         val first = listDao.getFirstList()
